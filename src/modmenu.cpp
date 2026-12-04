@@ -40,6 +40,36 @@ namespace modmenu {
 	// XSlots was loaded from xslots.txt
 	bool xslotsPatched = false;
 
+	BYTE* const optionStateCallSite = (BYTE*)0x429474;
+	int (*optionStateCall_prev)() = nullptr;
+
+	int optionStateCall()
+	{
+		if (showModMenu)
+			return modMenu();
+		return optionStateCall_prev();
+	}
+
+	void hookOptionStateCall()
+	{
+		if (optionStateCallSite[0] != 0xE8)
+		{
+			detour::trace("Options state: no CALL at 0x429474, not hooked");
+			return;
+		}
+		DWORD target = (DWORD)(optionStateCallSite + 5) + *(DWORD*)(optionStateCallSite + 1);
+		if (target == (DWORD)optionStateCall)
+			return;
+		optionStateCall_prev = reinterpret_cast<int (*)()>(target);
+		DWORD oldProt;
+		VirtualProtect(optionStateCallSite, 5, PAGE_EXECUTE_READWRITE, &oldProt);
+		HOOK_CALL(optionStateCall, optionStateCallSite);
+		VirtualProtect(optionStateCallSite, 5, oldProt, &oldProt);
+		FlushInstructionCache(GetCurrentProcess(), optionStateCallSite, 5);
+		detour::trace("Options state: hooked, previous target %08X%s", target,
+			target == 0x4140D0 ? " (optionMenu)" : " (other patch, e.g. dofix options hub)");
+	}
+
 	int selectModClicked(int, int, int, int)
 	{
 		showModMenu = 1;
@@ -67,7 +97,8 @@ namespace modmenu {
 		else
 		{
 			addLabelEventHandler_orig(scene, 320 - width / 2, 390 - height, 13, 12288, width, height, 2, mainMenuTextFieldHovered_orig, selectModClicked, 0, 0, 12);
-			
+			hookOptionStateCall(); // hook after dofix.dll has patched the exe
+
 			patchEngRel();
 			loadWHMTG();
 			loadXSlots();
@@ -717,7 +748,7 @@ namespace modmenu {
 
 		detour::trace("Hooking SetCurrentDirectory");
 		detour::hookApi(setCurrentDirectory_orig, MySetCurrentDirectory, "kernel32.dll", "SetCurrentDirectoryA");
-		
+
 		detour::trace("Hooking WindowProc");
 		detour::hook(windowProc_orig, MyWindowProc, "doWindowProc");
 
