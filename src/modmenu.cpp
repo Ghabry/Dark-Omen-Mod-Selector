@@ -440,6 +440,9 @@ namespace modmenu {
 		buildListScreen("SELECT MOD", "LOAD", "EXIT", modMenuClicked, modList, index);
 	}
 
+	BYTE* const g_MouseButtonsDown = (BYTE*)0x568A76; // bit 1 = left button held
+	bool waitForRelease = false;
+
 	// Runs instead of the options screen while showModMenu is set.
 	// modMenuState: 0 = build the current screen, 1 = run it, 2 = close it and continue with modMenuNext.
 	int modMenu()
@@ -460,13 +463,19 @@ namespace modmenu {
 			modMenuState = 1;
 			Mouse_SetCursor(0);
 			Input_ClearKeys();
+			// The button that opened this screen is usually still down. A list selects the row under
+			// the cursor while the button is held, so input waits until it is released.
+			waitForRelease = true;
 		}
 		else if (modMenuState == 1)
 		{
 			// clear the hover highlight, modMenuHovered sets it again
 			int* font = *(int**)0x526E3C; // g_FontMenu
 			hoverSeen = false;
-			Scene_ProcessInput((int)modMenuHandle);
+			if (waitForRelease && !(*g_MouseButtonsDown & 1))
+				waitForRelease = false;
+			if (!waitForRelease)
+				Scene_ProcessInput((int)modMenuHandle);
 			// nothing hovered: play the hover sound again when the cursor comes back
 			if (!hoverSeen)
 				lastHover = -1;
