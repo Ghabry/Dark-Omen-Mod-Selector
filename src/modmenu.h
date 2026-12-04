@@ -22,10 +22,11 @@ namespace modmenu {
 	
 	extern int modMenuState;
 
-	/** Screens of the Mod Selector and pseudo targets for modMenuNext */
+	/** Screens of the Mod Selector, NEXT_MAINMENU leaves it */
 	enum {
 		SCREEN_HUB = 0,      // SELECT MOD / SETTINGS / EXIT
-		SCREEN_MODS = 1,     // mod list
+		SCREEN_MODS = 1,
+		SCREEN_SETTINGS = 2,
 		NEXT_MAINMENU = -2
 	};
 	extern int modMenuScreen;
@@ -71,11 +72,18 @@ namespace modmenu {
 	 */
 	int hubClicked(int a1, int a2, int a3, int a4);
 
+	/**
+	 * Event handlers of the Settings screen
+	 */
+	int settingsClicked(int a1, int a2, int a3, int a4);
+	int settingsToggleClicked(int a1, int a2, int a3, int a4);
+
 	void buildHub();
+	void buildSettings();
 	void buildModList();
 
 	/**
-	 * Implements the Mod Selector (hub, mod list)
+	 * Implements the Mod Selector (hub, mod list, settings)
 	 */
 	int modMenu();
 

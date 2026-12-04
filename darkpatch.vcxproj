@@ -95,6 +95,7 @@
     <ClCompile Include="externals\minhook\src\hde\hde32.c" />
     <ClCompile Include="src\armytmp.cpp" />
     <ClCompile Include="src\camera_elevation.cpp" />
+    <ClCompile Include="src\config.cpp" />
     <ClCompile Include="src\ctl.cpp" />
     <ClCompile Include="src\detour.cpp" />
     <ClCompile Include="src\dgvoodoo.cpp" />
@@ -115,6 +116,7 @@
     <ClCompile Include="src\xslots.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="src\config.h" />
     <ClInclude Include="src\detour.h" />
     <ClInclude Include="src\functions.h" />
     <ClInclude Include="src\header.h" />

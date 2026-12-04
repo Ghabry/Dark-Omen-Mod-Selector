@@ -4,6 +4,7 @@
 #include "util.h"
 #include "import_script.h"
 #include "header.h"
+#include "config.h"
 
 namespace darkomen {
 namespace modmenu {
@@ -32,7 +33,7 @@ namespace modmenu {
 	std::string currentMod = "";
 
 	int lastHover = -1;
-	// set by modMenuHovered during Scene_ProcessInput (like g_MainMenuHoverSeen in mainMenu)
+	// set by modMenuHovered, see g_MainMenuHoverSeen in mainMenu
 	bool hoverSeen = false;
 
 	// Modified bytes via patched EngRel
@@ -93,16 +94,16 @@ namespace modmenu {
 		int height = getFontHeight_orig(font);
 		detour::trace("Main Menu: Adding Mod Selector item");
 		addLabel_orig(scene, 320 - width / 2, 385, 12, 0, font, "MOD SELECTOR");
+		// Always clickable because Settings works without a Mods folder
+		addLabelEventHandler_orig(scene, 320 - width / 2, 390 - height, 13, 12288, width, height, 2, mainMenuTextFieldHovered_orig, selectModClicked, 0, 0, 12);
+		hookOptionStateCall(); // not in DllMain: dofix.dll patches the exe after it
+		config::applyPatches(); // picks up changes made in Settings
 		if (modHookFailed)
 		{
-			detour::trace("Main Menu: Not properly initialized, disabling item");
-			disableLabel_orig(scene, 12);
+			detour::trace("Main Menu: Mods folder missing, only Settings is available");
 		}
 		else
 		{
-			addLabelEventHandler_orig(scene, 320 - width / 2, 390 - height, 13, 12288, width, height, 2, mainMenuTextFieldHovered_orig, selectModClicked, 0, 0, 12);
-			hookOptionStateCall(); // hook after dofix.dll has patched the exe
-
 			patchEngRel();
 			loadWHMTG();
 			loadXSlots();
@@ -226,7 +227,7 @@ namespace modmenu {
 		Sound_PlayBankSample(0, 7, 255);
 		Mouse_SetCursor(9);
 
-		// LOAD: main menu (the mod patches are applied when it is built); EXIT: back to the hub
+		// LOAD returns to the main menu, which applies the mod. EXIT returns to the hub.
 		modMenuNext = (a1 == 3) ? NEXT_MAINMENU : SCREEN_HUB;
 
 		if (a1 == 3) // Load button
@@ -260,11 +261,11 @@ namespace modmenu {
 	}
 
 
-	// Event handler of the hub items (a1 = hotspot id)
+	// a1 = hotspot id
 	int hubClicked(int a1, int, int, int)
 	{
 		Sound_PlayBankSample(0, 7, 255);
-		modMenuNext = (a1 == 3) ? SCREEN_MODS : NEXT_MAINMENU;
+		modMenuNext = (a1 == 3) ? SCREEN_MODS : (a1 == 5) ? SCREEN_SETTINGS : NEXT_MAINMENU;
 		modMenuState = 2;
 		Mouse_SetCursor(9);
 		return 1;
@@ -273,7 +274,7 @@ namespace modmenu {
 	void buildHub()
 	{
 		int* font = *(int**)0x526E3C; // g_FontMenu
-		modMenuHandle = createScene_orig("[PICTURES]\\MAINMENU.BMP", 0, 0);
+		modMenuHandle = createScene_orig("[PICTURES]\\OPTMULTI.BMP", 0, 0);
 		int height = getFontHeight_orig(font);
 
 		int w = getTextWidth_orig(font, "MOD SELECTOR");
@@ -287,7 +288,7 @@ namespace modmenu {
 			__int16 id = (__int16)(2 + 2 * i);
 			w = getTextWidth_orig(font, items[i]);
 			addLabel_orig(modMenuHandle, 320 - w / 2, ys[i], id, 0, font, items[i]);
-			if (id == 4) // SETTINGS
+			if (id == 2 && modHookFailed) // SELECT MOD needs the Mods folder
 			{
 				disableLabel_orig(modMenuHandle, id);
 				continue;
@@ -297,7 +298,102 @@ namespace modmenu {
 		}
 	}
 
-	// ---- Mod list: LOAD returns to the main menu, EXIT to the hub ----
+	// Each setting is shown like "Pop-up help" in the game options: an X button and a check button from
+	// opbutton.spr, of which one is selected (element state 0).
+	struct SettingsRow
+	{
+		const char* key;     // darkpatch.ini [Patch]
+		const char* label;
+		const char* tooltipOff;
+		const char* tooltipOn;
+	};
+
+	const SettingsRow settingsRows[] = {
+	};
+
+	__int16 settingsLabelId(int row) { return (__int16)(10 + 3 * row); }
+	__int16 settingsOffId(int row) { return (__int16)(11 + 3 * row); }
+	__int16 settingsOnId(int row) { return (__int16)(12 + 3 * row); }
+
+	void* opbuttonSprite = nullptr;
+
+	void syncSettingsRow(int row, bool on)
+	{
+		if (on)
+		{
+			Scene_SetElementState0(modMenuHandle, settingsOnId(row));
+			Scene_SetElementState1(modMenuHandle, settingsOffId(row));
+		}
+		else
+		{
+			Scene_SetElementState1(modMenuHandle, settingsOnId(row));
+			Scene_SetElementState0(modMenuHandle, settingsOffId(row));
+		}
+	}
+
+	// a1 = element id of the clicked button. The patch itself is (un)loaded when the main menu is built.
+	int settingsToggleClicked(int a1, int, int, int)
+	{
+		Sound_PlayBankSample(0, 7, 255);
+		for (int row = 0; row < (int)(sizeof(settingsRows) / sizeof(settingsRows[0])); ++row)
+		{
+			if (a1 != settingsOffId(row) && a1 != settingsOnId(row))
+				continue;
+			bool on = (a1 == settingsOnId(row));
+			config::setPatch(settingsRows[row].key, on);
+			// set both buttons, clicking the selected button would otherwise deselect it
+			syncSettingsRow(row, on);
+			detour::trace("Settings: %s = %d", settingsRows[row].key, on ? 1 : 0);
+		}
+		return 1;
+	}
+
+	int settingsClicked(int, int, int, int)
+	{
+		Sound_PlayBankSample(0, 7, 255);
+		modMenuNext = SCREEN_HUB;
+		modMenuState = 2;
+		Mouse_SetCursor(9);
+		return 1;
+	}
+
+	void buildSettings()
+	{
+		int* font = *(int**)0x526E3C; // g_FontMenu
+		if (!opbuttonSprite)
+			opbuttonSprite = openSpriteFile_orig("[BOOKS]\\opbutton.spr");
+		int* fontSmall = *(int**)0x526D84; // f_mensm.fnt
+		modMenuHandle = createScene_orig("[PICTURES]\\OPTMULTI.BMP", 0, 0);
+		int height = getFontHeight_orig(font);
+		int heightSmall = getFontHeight_orig(fontSmall);
+
+		int w = getTextWidth_orig(font, "SETTINGS");
+		addLabel_orig(modMenuHandle, 320 - w / 2, 43, 0, 0, font, "SETTINGS");
+
+		// the buttons are about 32 px high and placed by their top edge, centre them on the text
+		for (int row = 0; row < (int)(sizeof(settingsRows) / sizeof(settingsRows[0])); ++row)
+		{
+			const SettingsRow& r = settingsRows[row];
+			int rowY = 150 + 40 * row; // text baseline
+			int buttonY = rowY - heightSmall / 2 - 16;
+			addLabel_orig(modMenuHandle, 130, rowY, settingsLabelId(row), 0, fontSmall, r.label);
+			if (!opbuttonSprite)
+				continue;
+			addSpriteWithEvt_orig(modMenuHandle, 445, buttonY, settingsOffId(row), 0x6900, opbuttonSprite, 0x45, 2, 0,
+				settingsToggleClicked, settingsToggleClicked, 0, 0, 0);
+			setTooltip_orig(modMenuHandle, settingsOffId(row), r.tooltipOff);
+			addSpriteWithEvt_orig(modMenuHandle, 483, buttonY, settingsOnId(row), 0x6900, opbuttonSprite, 0x42, 2, 0,
+				settingsToggleClicked, settingsToggleClicked, 0, 0, 0);
+			setTooltip_orig(modMenuHandle, settingsOnId(row), r.tooltipOn);
+			syncSettingsRow(row, config::getPatch(r.key));
+		}
+
+		w = getTextWidth_orig(font, "EXIT");
+		addLabel_orig(modMenuHandle, 320 - w / 2, 425, 2, 0, font, "EXIT");
+		addLabelEventHandler_orig(modMenuHandle, 320 - w / 2, 425 - height, 3, 12288, w, height, 2,
+			modMenuHovered, settingsClicked, 0, 0, 2);
+	}
+
 
 	void buildModList()
 	{
@@ -329,8 +425,8 @@ namespace modmenu {
 			(const char*)modList, updateModList());
 	}
 
-	// Implements the Mod Selector (replaces the option menu while showModMenu is set).
-	// modMenuState: 0 build the current screen, 1 run it, 2 tear it down and go to modMenuNext.
+	// Runs instead of the options screen while showModMenu is set.
+	// modMenuState: 0 = build the current screen, 1 = run it, 2 = close it and continue with modMenuNext.
 	int modMenu()
 	{
 		if (!showModMenu)
@@ -342,6 +438,7 @@ namespace modmenu {
 		{
 			detour::trace("Loading Mod Selector screen %d", modMenuScreen);
 			if (modMenuScreen == SCREEN_MODS) buildModList();
+			else if (modMenuScreen == SCREEN_SETTINGS) buildSettings();
 			else buildHub();
 			modMenuState = 1;
 			Mouse_SetCursor(0);
@@ -349,19 +446,25 @@ namespace modmenu {
 		}
 		else if (modMenuState == 1)
 		{
-			// reset the hover highlight (modMenuHovered sets it again while hovered)
+			// clear the hover highlight, modMenuHovered sets it again
 			int* font = *(int**)0x526E3C; // g_FontMenu
 			hoverSeen = false;
 			Scene_ProcessInput((int)modMenuHandle);
-			// nothing hovered this frame: re-entering an item plays the hover sound again (as mainMenu does)
+			// nothing hovered: play the hover sound again when the cursor comes back
 			if (!hoverSeen)
 				lastHover = -1;
 			Scene_Draw((int)modMenuHandle);
 			Scene_Present((int)modMenuHandle);
 			if (modMenuScreen == SCREEN_HUB)
 			{
-				Scene_SetLabelFont(modMenuHandle, 2, font); // SELECT MOD
-				Scene_SetLabelFont(modMenuHandle, 6, font); // EXIT (4 = SETTINGS stays disabled)
+				if (!modHookFailed)
+					Scene_SetLabelFont(modMenuHandle, 2, font); // SELECT MOD (stays grey when disabled)
+				Scene_SetLabelFont(modMenuHandle, 4, font); // SETTINGS
+				Scene_SetLabelFont(modMenuHandle, 6, font); // EXIT
+			}
+			else if (modMenuScreen == SCREEN_SETTINGS)
+			{
+				Scene_SetLabelFont(modMenuHandle, 2, font); // EXIT
 			}
 			else
 			{
@@ -792,8 +895,8 @@ namespace modmenu {
 		*(DWORD*)0x42C455 = 450+15; // Quit
 		*(DWORD*)0x42C472 = 450+15;
 
-		detour::hookMid(0x42C42F, 5, hookMainMenuInitImpl);   // CALL getTextWidth, then add SELECT MOD
-		detour::hookMid(0x42C5A8, 10, hookMainMenuInitImpl2); // MOV [g_MainMenuHoverSeen], 0, then set its font
+		detour::hookMid(0x42C42F, 5, hookMainMenuInitImpl);   // adds the MOD SELECTOR item
+		detour::hookMid(0x42C5A8, 10, hookMainMenuInitImpl2); // sets its font every frame
 
 		// Hook Option Menu and show Mod Menu instead
 		detour::trace("Hooking Option Menu");

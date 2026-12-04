@@ -12,6 +12,7 @@ endif()
 set(DARKPATCH_SOURCES
 	src/armytmp.cpp
 	src/camera_elevation.cpp
+	src/config.cpp
 	src/ctl.cpp
 	src/detour.cpp
 	src/dgvoodoo.cpp
@@ -34,7 +35,7 @@ set(DARKPATCH_SOURCES
 
 add_library(darkpatch SHARED ${DARKPATCH_SOURCES})
 
-# darkpatch.dll, not libdarkpatch.dll; no import library needed (nothing links against it).
+# Name it darkpatch.dll, dofix.dll loads it by that name.
 set_target_properties(darkpatch PROPERTIES
 	PREFIX ""
 	OUTPUT_NAME darkpatch
@@ -51,7 +52,6 @@ target_compile_definitions(darkpatch PRIVATE
 	$<$<NOT:$<CONFIG:Debug>>:NDEBUG>
 )
 
-# MinHook (externals/minhook), static
 add_subdirectory(externals/minhook EXCLUDE_FROM_ALL)
 
 target_link_libraries(darkpatch PRIVATE
@@ -63,12 +63,12 @@ if(MINGW)
 	target_compile_options(darkpatch PRIVATE
 		-Wall -Wextra
 		-Wno-unused-parameter -Wno-unknown-pragmas -Wno-cast-function-type
-		-fno-strict-aliasing   # the code casts game addresses/structs freely
+		-fno-strict-aliasing # game memory is accessed through arbitrary pointer casts
 	)
 	target_link_options(darkpatch PRIVATE
-		# MSVC /MT equivalent: no libgcc/libstdc++/winpthread DLLs next to the game.
+		# Link the runtime statically (like MSVC /MT), so no MinGW DLLs have to be shipped.
 		-static -static-libgcc -static-libstdc++
-		# Leave game-patching code alone: no stdcall @N name mangling in exports, no auto-export of everything.
+		# Export only what is marked dllexport.
 		-Wl,--enable-stdcall-fixup
 		-Wl,--exclude-all-symbols
 		$<$<CONFIG:Release,MinSizeRel>:-s>
@@ -79,9 +79,8 @@ elseif(MSVC)
 	target_link_options(darkpatch PRIVATE /SAFESEH:NO)
 endif()
 
-# Install: darkpatch.dll next to DarkOmen.exe (dofix.dll loads it from the exe directory).
-# The prefix defaults to the game root from the environment variable DARKOMEN_DIR (read at configure time);
-# -DCMAKE_INSTALL_PREFIX=... or cmake --install <dir> --prefix ... override it.
+# Installs into PRG_ENG next to DarkOmen.exe. Set DARKOMEN_DIR to the game folder before configuring,
+# or pass --prefix to cmake --install.
 if(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT)
 	if(DEFINED ENV{DARKOMEN_DIR})
 		file(TO_CMAKE_PATH "$ENV{DARKOMEN_DIR}" DARKOMEN_DIR)

@@ -45,6 +45,9 @@
     <ClCompile Include="src\armytmp.cpp">
       <Filter>Quelldateien</Filter>
     </ClCompile>
+    <ClCompile Include="src\config.cpp">
+      <Filter>Quelldateien</Filter>
+    </ClCompile>
     <ClCompile Include="src\camera_elevation.cpp">
       <Filter>Quelldateien</Filter>
     </ClCompile>
@@ -77,6 +80,9 @@
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="src\config.h">
+      <Filter>Headerdateien</Filter>
+    </ClInclude>
     <ClInclude Include="src\detour.h">
       <Filter>Headerdateien</Filter>
     </ClInclude>

@@ -5,6 +5,7 @@
 #include "detour.h"
 #include "modmenu.h"
 #include "header.h"
+#include "config.h"
 
 extern "C" __declspec(dllexport) void __cdecl Darkomen(void) {}
 
@@ -50,7 +51,7 @@ void applyHooks()
 	display::Load();
 	ctl::Load();
 	multiplayer_scene::Load();
-	skip_intro::Load();
+	config::applyPatches(); // optional patches from darkpatch.ini
 
 	//VirtualProtect((void*)0x00401000, 0x000BC000, oldProt, &oldProt);
 }

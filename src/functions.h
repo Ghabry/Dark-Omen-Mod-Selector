@@ -35,6 +35,11 @@ inline auto addListCtrl_orig = reinterpret_cast<void (*)(int a1, int a2, int a3,
 inline auto replacePath_orig = reinterpret_cast<char* (*)(const char* path)>(0x48A010);
 inline auto disableLabel_orig = reinterpret_cast<void (*)(void* scene, __int16 id)>(0x4878F0);
 inline auto Scene_GetListSelection_orig = reinterpret_cast<int (*)(void* scene, __int16 id)>(0x4878A0);
+/** Sprite button with click callbacks; flags 0x6900 = toggle + left/right click + pressed frame (options screen) */
+inline auto addSpriteWithEvt_orig = reinterpret_cast<void* (*)(void* scene, int x, int y, __int16 id, int flags, void* sprite, unsigned int frame, int pressedFrameOffset, int unk9, eventFunc_t onClickLeft, eventFunc_t onClickRight, int unk12, int unk13, int unk14)>(0x484CE0); // addSpriteWithEvt
+/** State 0 = pressed/selected frame (frame + offset), state 1 = normal frame */
+inline auto Scene_SetElementState0 = reinterpret_cast<void (*)(void* scene, __int16 id)>(0x4879E0);
+inline auto Scene_SetElementState1 = reinterpret_cast<void (*)(void* scene, __int16 id)>(0x487A10);
 inline auto freeScene_orig = reinterpret_cast<void (*)(void* scene)>(0x483D40);
 
 inline auto Mouse_SetCursor = reinterpret_cast<int (*)(int a)>(0x418020);
