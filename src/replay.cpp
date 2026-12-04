@@ -916,9 +916,19 @@ namespace replay
 
 	// Bits that follow the camera or the HUD and differ between recording and replay without a desync:
 	// flags0 SOLDIERS_DRAWN 0x40000 and SHOW_WAYPOINTS 0x2000000, flags1 HUD_DIRTY 0x400 and
-	// FRUSTUM_PER_SOLDIER 0x100000
-	const DWORD flags0ViewBits = 0x40000 | 0x2000000;
-	const DWORD flags1ViewBits = 0x400 | 0x100000;
+	// FRUSTUM_PER_SOLDIER 0x100000. Also flags1 CAST_ORDER_PENDING 0x40: HUD_OnLeftButton sets it at the
+	// click on a spell, before the cast order travels through the log, and Magic_PayCost clears it. And
+	// flags0 HERO_BUTTON_PRESSED 0x40000000: the Hero button sets it, Unit_HeroGaugeTick counts the presses
+	// and posts order 0xd, which is in the log.
+	const DWORD flags0ViewBits = 0x40000 | 0x2000000 | 0x40000000;
+	const DWORD flags1ViewBits = 0x400 | 0x100000 | 0x40;
+
+	// Deployment drags are local HUD code: Deploy_DragUnit takes the regiment out of the reserve (flags1
+	// RESERVE_LIFTED) and moves it on the map with the mouse. Only the drop is a command (order 4,
+	// Deploy_PlaceUnit), so a replay sees the regiment in the reserve or at its last placed position until
+	// then. The player's own regiments are therefore not compared before the battle starts (game status 2).
+	const DWORD flags1ReserveLifted = 0x80000;
+	const short statusBattle = 2;
 
 	const char* unitStateDiff(const UnitState& a, const UnitState& b)
 	{
@@ -949,6 +959,10 @@ namespace replay
 		size_t n = std::min(now.size(), (size_t)r->value);
 		for (size_t i = 0; i < n && !text[0]; ++i)
 		{
+			if (now[i].uid == rec[i].uid && ((now[i].flags1 | rec[i].flags1) & flags1ReserveLifted))
+				continue;
+			if (now[i].uid == rec[i].uid && !(rec[i].alignment & 0xE0) && getGameStatus() != statusBattle)
+				continue;
 			const char* field = now[i].uid != rec[i].uid ? "SLOT" : unitStateDiff(now[i], rec[i]);
 			if (field)
 			{
