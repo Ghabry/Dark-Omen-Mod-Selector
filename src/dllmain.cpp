@@ -68,7 +68,10 @@ BOOL APIENTRY DllMain( HMODULE,
 {
     //patchItemcosts();
 	if (ul_reason_for_call == DLL_PROCESS_ATTACH)
+	{
+		SetProcessDPIAware();
 		applyHooks();
+	}
 
     return TRUE;
 }
