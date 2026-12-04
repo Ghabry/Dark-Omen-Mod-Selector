@@ -34,6 +34,7 @@ inline auto openSpriteFile_orig = reinterpret_cast<void* (*)(const char* file)>(
 inline auto addListCtrl_orig = reinterpret_cast<void (*)(int a1, int a2, int a3, __int16 a4, int a5, int a6, int a7, int a8, int a9, int a10, int a11, int a12, int a13, int a14, int a15, int a16, int a17, const char* str, int a19)>(0x485CE0);
 inline auto replacePath_orig = reinterpret_cast<char* (*)(const char* path)>(0x48A010);
 inline auto disableLabel_orig = reinterpret_cast<void (*)(void* scene, __int16 id)>(0x4878F0);
+inline auto Scene_EnableElement = reinterpret_cast<void (*)(void* scene, __int16 id)>(0x487980);
 inline auto Scene_GetListSelection_orig = reinterpret_cast<int (*)(void* scene, __int16 id)>(0x4878A0);
 /** Sprite button with click callbacks; flags 0x6900 = toggle + left/right click + pressed frame (options screen) */
 inline auto addSpriteWithEvt_orig = reinterpret_cast<void* (*)(void* scene, int x, int y, __int16 id, int flags, void* sprite, unsigned int frame, int pressedFrameOffset, int unk9, eventFunc_t onClickLeft, eventFunc_t onClickRight, int unk12, int unk13, int unk14)>(0x484CE0); // addSpriteWithEvt

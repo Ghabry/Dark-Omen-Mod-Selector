@@ -175,5 +175,7 @@ namespace modmenu {
 
 	// Returns the mod's copy of a folder or file in the game folder while a mod is loaded
 	std::string redirectToMod(const std::string& path);
+
+	std::string redirectFileToMod(const std::string& path);
 }
 }

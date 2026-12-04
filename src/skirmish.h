@@ -11,6 +11,7 @@ namespace skirmish
 		std::string dir;   // battle folder, e.g. "B1_04"
 		std::string file;  // multiplayer map in that folder, e.g. "mb1_04"
 		std::string name;  // e.g. "The road to Bogenhafen"
+		bool playable;     // names short enough and <dir>\<file>.btb exists; other lines are listed but cannot start
 	};
 
 	struct ArmyInfo
@@ -41,6 +42,10 @@ namespace skirmish
 
 	// Mod Selector screen SCREEN_SKIRMISH in the style of the multiplayer host lobby
 	void buildScreen();
+
+	// Runs every frame of the screen: FIGHT is disabled while the selected battle cannot be started.
+	// Returns true when FIGHT is enabled.
+	bool tickScreen();
 
 	// Starts the battle chosen on the screen, false if the selection is incomplete
 	bool startSelected();

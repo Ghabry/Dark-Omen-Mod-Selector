@@ -303,34 +303,55 @@ namespace skirmish
 		return s.substr(a, b - a + 1);
 	}
 
-	// Lines of battles.eng: battle folder, map file and name, separated by tabs
+	// One line of any length, without the line end. False at the end of the file.
+	bool readLine(FILE* f, std::string& line)
+	{
+		line.clear();
+		char buf[256];
+		while (fgets(buf, sizeof(buf), f))
+		{
+			line += buf;
+			if (!line.empty() && line.back() == '\n')
+				return true;
+		}
+		return !line.empty();
+	}
+
 	std::vector<MapInfo> listMaps()
 	{
 		std::vector<MapInfo> maps;
-		std::string path = replacePath_orig("[2PBATTLE]\\battles.eng");
+		std::string path = darkomen::modmenu::redirectFileToMod(replacePath_orig("[2PBATTLE]\\battles.eng"));
 		FILE* f = fopen(path.c_str(), "rt");
 		if (!f)
 		{
 			trace("Skirmish: cannot open %s", path.c_str());
 			return maps;
 		}
-		char line[256];
-		while (fgets(line, sizeof(line), f))
+		std::string battleDir = replacePath_orig("[2PBATTLE]");
+		const char* blanks = " \t\r\n";
+		std::string text;
+		while (readLine(f, text))
 		{
-			std::vector<std::string> fields;
-			char* context = nullptr;
-			for (char* tok = strtok_s(line, "\t\r\n", &context); tok; tok = strtok_s(nullptr, "\t\r\n", &context))
-			{
-				std::string field = trim(tok);
-				if (!field.empty())
-					fields.push_back(field);
-			}
-			if (fields.size() < 3 || fields[0].size() >= 32 || fields[1].size() >= 32)
+			size_t dirStart = text.find_first_not_of(blanks);
+			size_t dirEnd = text.find_first_of(blanks, dirStart);
+			size_t fileStart = text.find_first_not_of(blanks, dirEnd);
+			size_t fileEnd = text.find_first_of(blanks, fileStart);
+			if (fileStart == std::string::npos)
 				continue;
 			MapInfo map;
-			map.dir = fields[0];
-			map.file = fields[1];
-			map.name = fields[2];
+			map.dir = text.substr(dirStart, dirEnd - dirStart);
+			map.file = text.substr(fileStart, fileEnd == std::string::npos ? std::string::npos : fileEnd - fileStart);
+			map.name = fileEnd == std::string::npos ? std::string() : trim(text.substr(fileEnd));
+			if (map.name.empty())
+				map.name = map.file;
+			map.playable = map.dir.size() < 32 && map.file.size() < 32;
+			if (map.playable)
+			{
+				std::string btb = darkomen::modmenu::redirectFileToMod(battleDir + "\\" + map.dir + "\\" + map.file + ".btb");
+				map.playable = getFileAttributes_orig(btb.c_str()) != INVALID_FILE_ATTRIBUTES;
+			}
+			if (!map.playable)
+				trace("Skirmish: battle \"%s\" (%s\\%s) cannot be started", map.name.c_str(), map.dir.c_str(), map.file.c_str());
 			maps.push_back(map);
 		}
 		fclose(f);
@@ -567,7 +588,7 @@ namespace skirmish
 
 		bool load(const char* alias)
 		{
-			std::string path = replacePath_orig(alias);
+			std::string path = darkomen::modmenu::redirectFileToMod(replacePath_orig(alias));
 			FILE* f = fopen(path.c_str(), "rb");
 			if (!f)
 				return false;
@@ -941,6 +962,23 @@ namespace skirmish
 			mm::modMenuHovered, skirmishClicked, 0, 0, 4);
 	}
 
+	bool tickScreen()
+	{
+		int map = Scene_GetListSelection_orig(mm::modMenuHandle, skirmishListIds[2]);
+		bool enabled = map >= 0 && map < (int)skirmishMaps.size() && skirmishMaps[map].playable;
+		if (enabled)
+		{
+			Scene_EnableElement(mm::modMenuHandle, 2);
+			Scene_EnableElement(mm::modMenuHandle, 3);
+		}
+		else
+		{
+			disableLabel_orig(mm::modMenuHandle, 2);
+			disableLabel_orig(mm::modMenuHandle, 3);
+		}
+		return enabled;
+	}
+
 	bool startSelected()
 	{
 		const ArmyInfo* armies[2] = { nullptr, nullptr };
@@ -954,6 +992,9 @@ namespace skirmish
 		}
 		if (!armies[0] || !armies[1] || skirmishMap >= (int)skirmishMaps.size())
 			return false;
-		return start(skirmishMaps[skirmishMap], *armies[0], *armies[1]);
+		const MapInfo& map = skirmishMaps[skirmishMap];
+		if (!map.playable)
+			return false;
+		return start(map, *armies[0], *armies[1]);
 	}
 }

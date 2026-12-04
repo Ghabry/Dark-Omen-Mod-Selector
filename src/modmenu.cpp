@@ -484,6 +484,12 @@ namespace modmenu {
 			{
 				Scene_SetLabelFont(modMenuHandle, 2, font); // EXIT
 			}
+			else if (modMenuScreen == SCREEN_SKIRMISH)
+			{
+				if (skirmish::tickScreen())
+					Scene_SetLabelFont(modMenuHandle, 2, font); // FIGHT (stays grey when disabled)
+				Scene_SetLabelFont(modMenuHandle, 4, font); // BACK
+			}
 			else
 			{
 				Scene_SetLabelFont(modMenuHandle, 2, font); // LOAD / BACK
@@ -1201,6 +1207,17 @@ namespace modmenu {
 			return path;
 		std::string modPath = toModPath(fullPath);
 		return modPath.empty() ? path : modPath;
+	}
+
+	std::string redirectFileToMod(const std::string& path)
+	{
+		std::string modPath = redirectToMod(path);
+		if (modPath != path && getFileAttributes_orig(modPath.c_str()) != INVALID_FILE_ATTRIBUTES)
+		{
+			detour::trace("Redirected to: %s", modPath.c_str());
+			return modPath;
+		}
+		return path;
 	}
 }
 }
