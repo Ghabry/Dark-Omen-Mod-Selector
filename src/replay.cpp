@@ -1,6 +1,6 @@
 // Battle recording and replay for single-player battles.
 //
-// Recording (darkpatch.ini GameRecording=1): every campaign battle is recorded into one .plr file in
+// Recording (darkpatch.ini GameRecording=1): every campaign and skirmish battle is recorded into one .plr file in
 // Replays\ of the game folder, or of the mod folder while a mod is active. The battle runs in a local
 // Mind session in record mode, as with the game's logsingle option (which is not used): the Mind server
 // writes the frame log (.plg, every command the player gave) beside the .plr. The .plr holds the battle,
@@ -137,7 +137,16 @@ namespace replay
 		DWORD plgSize;
 		int lastTick;           // last recorded tick, as in TRACK_END
 		DWORD finalSeed;        // final g_BattleRandSeed, as in TRACK_END
-		DWORD reserved[4];
+		DWORD skirmishBytes;    // size of the SkirmishBlock after the army, 0 for a campaign battle
+		DWORD reserved[3];
+	};
+
+	// Skirmish battles: the multiplayer map and the computer army follow the player army. The CTL is the
+	// one built into the DLL.
+	struct SkirmishBlock
+	{
+		char scene[64];         // map scene, e.g. "B1_04\mb1_04"
+		DWORD enemyBytes;       // ARM file image of the computer army, follows this block
 	};
 
 	struct TrackRec
@@ -191,6 +200,7 @@ namespace replay
 		int tutorialMode = 0;
 		std::vector<BYTE> army;
 		DWORD regimentCount = 0;
+		std::vector<BYTE> skirmish; // SkirmishBlock and computer army, empty for a campaign battle
 	};
 
 	struct Recorder
@@ -338,6 +348,28 @@ namespace replay
 			memcpy(&snapshot.army[0], g_Army, armHeaderSize);
 		if (g_ArmyRegiments && snapshot.regimentCount)
 			memcpy(&snapshot.army[armHeaderSize], g_ArmyRegiments, snapshot.regimentCount * armRegimentSize);
+
+		snapshot.skirmish.clear();
+		std::string scene, enemyPath;
+		std::vector<BYTE> enemy;
+		if (skirmish::currentBattle(scene, enemyPath))
+		{
+			if (readAll(enemyPath, enemy) && enemy.size() >= armHeaderSize && scene.size() < 64)
+			{
+				SkirmishBlock b;
+				memset(&b, 0, sizeof(b));
+				strcpy(b.scene, scene.c_str());
+				b.enemyBytes = (DWORD)enemy.size();
+				snapshot.skirmish.resize(sizeof(b) + enemy.size());
+				memcpy(&snapshot.skirmish[0], &b, sizeof(b));
+				memcpy(&snapshot.skirmish[sizeof(b)], &enemy[0], enemy.size());
+			}
+			else
+			{
+				trace("Replay: cannot read the computer army %s, skirmish not recorded", enemyPath.c_str());
+				snapshot.valid = false;
+			}
+		}
 	}
 
 	void flushTracks()
@@ -435,10 +467,13 @@ namespace replay
 		h.tutorialMode = snapshot.tutorialMode;
 		h.regimentCount = snapshot.regimentCount;
 		h.armyBytes = (DWORD)snapshot.army.size();
+		h.skirmishBytes = (DWORD)snapshot.skirmish.size();
 
 		DWORD written = 0;
 		WriteFile(recorder.file, &h, sizeof(h), &written, NULL);
 		WriteFile(recorder.file, &snapshot.army[0], h.armyBytes, &written, NULL);
+		if (h.skirmishBytes)
+			WriteFile(recorder.file, &snapshot.skirmish[0], h.skirmishBytes, &written, NULL);
 
 		recorder.active = true;
 		recorder.merge = false;
@@ -538,14 +573,15 @@ namespace replay
 			player.pending = false;
 			return openReplaySession();
 		}
-		// Skirmish battles cannot be replayed: the replay would load the campaign map and army
-		if (!recordingEnabled || skirmish::isActive())
+		if (!recordingEnabled)
 			return g_NetLog_logsingle ? NetLog_StartSinglePlayerLog(plg, plh, name) : 0;
 
 		if (!snapshot.valid)
 		{
 			trace("Replay: no snapshot before the battle, using the army after the load");
 			takeSnapshot();
+			if (!snapshot.valid)
+				return g_NetLog_logsingle ? NetLog_StartSinglePlayerLog(plg, plh, name) : 0;
 		}
 
 		// The battle was loaded offline before this call, so Battle_InitRandSeed took
@@ -696,7 +732,8 @@ namespace replay
 		}
 		PlrHeader h;
 		memcpy(&h, &data[0], sizeof(h));
-		size_t trackOffset = h.headerSize + h.armyBytes;
+		size_t skirmishOffset = h.headerSize + h.armyBytes;
+		size_t trackOffset = skirmishOffset + h.skirmishBytes;
 		size_t trackEnd = h.plgSize ? h.plgOffset : data.size();
 		if (memcmp(h.magic, "DOPR", 4) != 0 || h.version != plrVersion || h.headerSize != sizeof(PlrHeader) || h.regimentCount > 64
 			|| h.armyBytes != armHeaderSize + h.regimentCount * armRegimentSize || data.size() < trackOffset
@@ -704,6 +741,18 @@ namespace replay
 		{
 			trace("Replay: %s.plr has a bad header", rec.base.c_str());
 			return false;
+		}
+		SkirmishBlock sk;
+		memset(&sk, 0, sizeof(sk));
+		if (h.skirmishBytes)
+		{
+			memcpy(&sk, &data[skirmishOffset], h.skirmishBytes < sizeof(sk) ? h.skirmishBytes : sizeof(sk));
+			sk.scene[sizeof(sk.scene) - 1] = '\0';
+			if (h.skirmishBytes < sizeof(sk) || h.skirmishBytes - sizeof(sk) != sk.enemyBytes || sk.enemyBytes < armHeaderSize)
+			{
+				trace("Replay: %s.plr has a bad skirmish block", rec.base.c_str());
+				return false;
+			}
 		}
 
 		// The Mind server reads the frame log from a file of its own: a copy in the temp folder, or the
@@ -744,6 +793,12 @@ namespace replay
 		BYTE* regs = (BYTE*)GlobalAlloc(GPTR, regBytes ? regBytes : armRegimentSize);
 		if (!regs)
 			return false;
+		if (h.skirmishBytes && !skirmish::prepareReplay(sk.scene, &data[skirmishOffset + sizeof(sk)], sk.enemyBytes))
+		{
+			trace("Replay: cannot set up the skirmish on %s", sk.scene);
+			GlobalFree(regs);
+			return false;
+		}
 		saveCampaign();
 		if (regBytes)
 			memcpy(regs, army + armHeaderSize, regBytes);
@@ -858,6 +913,7 @@ namespace replay
 		if (player.tempPlg)
 			deleteFile_orig(player.plgPath.c_str());
 		player.tempPlg = false;
+		skirmish::endReplay();
 		restoreCampaign();
 		g_SceneQuit = 0;
 		g_StartBattleRequest = 0;
@@ -1102,7 +1158,7 @@ namespace replay
 				checkReplayEnd();
 			}
 		}
-		else if (state == 0xE && !player.inReplay && recordingEnabled && !skirmish::isActive())
+		else if (state == 0xE && !player.inReplay && recordingEnabled)
 		{
 			takeSnapshot();
 		}
@@ -1147,6 +1203,7 @@ namespace replay
 			ri.fileName = name.substr(0, name.size() - 4);
 			ri.base = dir + "\\" + ri.fileName;
 			ri.lastTick = 0;
+			ri.skirmish = false;
 			HANDLE h = openRead(ri.base + ".plr");
 			if (h == INVALID_HANDLE_VALUE)
 				continue;
@@ -1160,6 +1217,7 @@ namespace replay
 				hd.date[sizeof(hd.date) - 1] = '\0';
 				hd.mod[sizeof(hd.mod) - 1] = '\0';
 				ri.battle = hd.battle;
+				ri.skirmish = hd.skirmishBytes != 0;
 				ri.date = hd.date;
 				ri.mod = hd.mod;
 				ri.hasPlg = hd.plgSize != 0 || getFileAttributes_orig((ri.base + ".plg").c_str()) != INVALID_FILE_ATTRIBUTES;
@@ -1246,7 +1304,7 @@ namespace replay
 		{
 			const RecordingInfo& r = recordings[i];
 			unsigned seconds = r.lastTick * msPerTick / 1000;
-			snprintf(listItems + i * 308, 51, "%.16s %s %u:%02u%s%s%s", r.date.c_str(), r.battle.c_str(), seconds / 60, seconds % 60,
+			snprintf(listItems + i * 308, 51, "%.16s %s%s %u:%02u%s%s%s", r.date.c_str(), r.skirmish ? "SK " : "", r.battle.c_str(), seconds / 60, seconds % 60,
 				r.mod != mm::currentMod ? " *" : "", r.lastTick == 0 ? " ?" : "", r.hasPlg ? "" : " !");
 		}
 		strcpy(listItems + recordings.size() * 308, "END OF LIST");

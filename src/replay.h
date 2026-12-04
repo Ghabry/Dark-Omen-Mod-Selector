@@ -17,6 +17,7 @@ namespace replay
 		std::string mod;       // mod folder active when recorded, "" for the original game
 		unsigned int lastTick; // last recorded battle tick, 0 when the recording was not finished
 		bool hasPlg;           // the frame log is in the .plr, or beside it when not finished
+		bool skirmish;         // recorded in a skirmish (map and computer army are in the .plr)
 	};
 
 	// Installs the hooks. They record nothing until setRecordingEnabled(true).

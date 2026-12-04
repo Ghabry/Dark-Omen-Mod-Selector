@@ -100,6 +100,7 @@ namespace skirmish
 	SavedCampaign saved;
 	BYTE* playerRegs = nullptr;  // block of realReadArmFile, freed after the battle
 	bool active = false;         // from start() until the battle has ended
+	bool replaying = false;      // active for a replay: the replay restores the campaign and ends the battle
 	bool spawningEnemy = false;
 	bool hooked = false;
 	Result result = RESULT_NONE;
@@ -268,7 +269,7 @@ namespace skirmish
 
 	int runtimeLoopWrapper(runtime_loop::Next next)
 	{
-		if (active && g_RuntimeLoopState == statePostBattle)
+		if (active && !replaying && g_RuntimeLoopState == statePostBattle)
 		{
 			finish();
 			return 1;
@@ -504,6 +505,47 @@ namespace skirmish
 		g_RuntimeLoopState = 0xE;
 		trace("Skirmish: %s (%s), player %s, computer %s", map.name.c_str(), scenePath, player.path.c_str(), enemyPath);
 		return true;
+	}
+
+	bool currentBattle(std::string& scene, std::string& enemyArm)
+	{
+		if (!active || replaying)
+			return false;
+		scene = scenePath;
+		enemyArm = enemyPath;
+		return true;
+	}
+
+	bool prepareReplay(const char* scene, const unsigned char* enemyArm, size_t size)
+	{
+		if (!hooked || active || strlen(scene) >= sizeof(scenePath) || !writeCtl())
+			return false;
+		char temp[MAX_PATH];
+		DWORD len = GetTempPathA(sizeof(temp), temp);
+		if (len == 0 || len > 200)
+			return false;
+		snprintf(enemyPath, sizeof(enemyPath), "%sdarkomen_replay_enemy.arm", temp);
+		FILE* f = fopen(enemyPath, "wb");
+		if (!f)
+			return false;
+		bool ok = fwrite(enemyArm, 1, size, f) == size;
+		fclose(f);
+		if (!ok)
+			return false;
+		snprintf(scenePath, sizeof(scenePath), "%s", scene);
+		active = true;
+		replaying = true;
+		trace("Skirmish: replay on %s", scenePath);
+		return true;
+	}
+
+	void endReplay()
+	{
+		if (!replaying)
+			return;
+		DeleteFileA(enemyPath);
+		active = false;
+		replaying = false;
 	}
 
 	Result lastResult()

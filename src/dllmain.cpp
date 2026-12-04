@@ -53,8 +53,9 @@ void applyHooks()
 	display::Load();
 	ctl::Load();
 	multiplayer_scene::Load();
-	skirmish::Load();
+	// Replay first: its runtimeLoop wrapper must see state 0x11 before the skirmish wrapper replaces it
 	replay::Load();
+	skirmish::Load();
 	config::applyPatches(); // optional patches from darkpatch.ini
 
 	//VirtualProtect((void*)0x00401000, 0x000BC000, oldProt, &oldProt);

@@ -55,6 +55,16 @@ namespace skirmish
 	// True from start() until the battle has ended
 	bool isActive();
 
+	// Recording: the map scene ("B1_04\\mb1_04") and the computer army file of the running skirmish.
+	// False outside a skirmish.
+	bool currentBattle(std::string& scene, std::string& enemyArm);
+
+	// Replay: the next battle load runs as a skirmish on this map scene with this computer army (an ARM
+	// file image). The player army, seed and campaign state are the caller's, and so is the end of the
+	// battle: endReplay() switches the skirmish hooks off again.
+	bool prepareReplay(const char* scene, const unsigned char* enemyArm, size_t size);
+	void endReplay();
+
 	// Writes the backdrop of the skirmish screen to the temp folder and returns its path, "" on failure.
 	// It is MP_HOST.BMP rearranged: two army panels with race buttons and the battle panel, no opponent
 	// bar and no chat.
