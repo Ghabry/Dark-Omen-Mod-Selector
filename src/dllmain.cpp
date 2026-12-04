@@ -8,11 +8,6 @@
 
 extern "C" __declspec(dllexport) void __cdecl Darkomen(void) {}
 
-HMODULE WINAPI Detoured()
-{
-	return 0;
-}
-
 typedef int (*drawBitmap_t)(void* handle, int x, int y, int a4, int a5, char* bitmappath);
 typedef int (*drawText_t) (void* handle, int x, int y, int a4, int a5, void* font, char* text);
 typedef void* (*drawSprite_t)(void* handle, int x, int y, int a4, int a5, void* hMenu, int spriteNum);

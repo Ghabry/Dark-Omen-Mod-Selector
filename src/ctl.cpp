@@ -5,7 +5,7 @@
 #include "header.h"
 #include "stdint.h"
 #include "functions.h"
-#include <detours.h>
+#include "detour.h"
 
 namespace ctl
 {
@@ -59,7 +59,7 @@ namespace ctl
 		CTL_OpcodeTable[241] = f1_opcode_handler;
 		CTL_OpcodeTable[242] = f2_opcode_handler;
 
-		Battle_ResetState_orig = (decltype(Battle_ResetState_orig))DetourFunction((PBYTE)Battle_ResetState_orig, (PBYTE)Battle_ResetStateHook);
+		darkomen::detour::hook(Battle_ResetState_orig, Battle_ResetStateHook, "Battle_ResetState");
 	}
 
 	void Unload() {

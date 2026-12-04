@@ -5,6 +5,7 @@
 #include <ctime>
 #include <string>
 #include "detour.h"
+#include <MinHook.h>
 #include <windows.h>
 
 namespace darkomen {
@@ -96,6 +97,34 @@ namespace detour {
 		memset(site, 0x90, len - 5);
 		VirtualProtect((void*)addr, len, oldProt, &oldProt);
 		FlushInstructionCache(GetCurrentProcess(), (void*)addr, len);
+		return true;
+	}
+
+	bool hookFunction(void** orig, void* detour, const char* name)
+	{
+		static bool initialized = false;
+		if (!initialized)
+		{
+			MH_STATUS s = MH_Initialize();
+			if (s != MH_OK && s != MH_ERROR_ALREADY_INITIALIZED)
+			{
+				trace((char*)"MinHook init failed: %s", MH_StatusToString(s));
+				return false;
+			}
+			initialized = true;
+		}
+
+		void* target = *orig;
+		void* trampoline = NULL;
+		MH_STATUS s = MH_CreateHook(target, detour, &trampoline);
+		if (s == MH_OK)
+			s = MH_EnableHook(target);
+		if (s != MH_OK)
+		{
+			trace((char*)"Hooking %s at %p failed: %s", name, target, MH_StatusToString(s));
+			return false;
+		}
+		*orig = trampoline;
 		return true;
 	}
 

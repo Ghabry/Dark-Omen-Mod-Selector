@@ -693,33 +693,33 @@ namespace modmenu {
 
 		// Hook Option Menu and show Mod Menu instead
 		detour::trace("Hooking Option Menu");
-		optionMenu_orig = (decltype(optionMenu_orig))DetourFunction((PBYTE)optionMenu_orig, (PBYTE)modMenu);
+		detour::hook(optionMenu_orig, modMenu, "optionMenu");
 
-		//replacePath_orig = (decltype(replacePath_orig))DetourFunction((PBYTE)replacePath_orig, (PBYTE)replacePath);
+		//detour::hook(replacePath_orig, replacePath, "replacePath");
 
 		detour::trace("Hooking CreateFile");
-		createFile_orig = (decltype(createFile_orig))DetourFunction((PBYTE)CreateFileA, (PBYTE)MyCreateFileA);
+		detour::hookApi(createFile_orig, MyCreateFileA, "kernel32.dll", "CreateFileA");
 
 		detour::trace("Hooking FindFirstFile");
-		findFirstFile_orig = (decltype(findFirstFile_orig))DetourFunction((PBYTE)FindFirstFileA, (PBYTE)MyFindFirstFileA);
+		detour::hookApi(findFirstFile_orig, MyFindFirstFileA, "kernel32.dll", "FindFirstFileA");
 
 		detour::trace("Hooking DeleteFile");
-		deleteFile_orig = (decltype(deleteFile_orig))DetourFunction((PBYTE)DeleteFileA, (PBYTE)MyDeleteFileA);
+		detour::hookApi(deleteFile_orig, MyDeleteFileA, "kernel32.dll", "DeleteFileA");
 
 		detour::trace("Hooking CopyFile");
-		copyFile_orig = (decltype(copyFile_orig))DetourFunction((PBYTE)CopyFileA, (PBYTE)MyCopyFileA);
+		detour::hookApi(copyFile_orig, MyCopyFileA, "kernel32.dll", "CopyFileA");
 
 		detour::trace("Hooking SetFileAttributes");
-		setFileAttributes_orig = (decltype(setFileAttributes_orig))DetourFunction((PBYTE)SetFileAttributesA, (PBYTE)MySetFileAttributes);
+		detour::hookApi(setFileAttributes_orig, MySetFileAttributes, "kernel32.dll", "SetFileAttributesA");
 
 		detour::trace("Hooking GetFileAttributes");
-		getFileAttributes_orig = (decltype(getFileAttributes_orig))DetourFunction((PBYTE)GetFileAttributesA, (PBYTE)MyGetFileAttributes);
+		detour::hookApi(getFileAttributes_orig, MyGetFileAttributes, "kernel32.dll", "GetFileAttributesA");
 
 		detour::trace("Hooking SetCurrentDirectory");
-		setCurrentDirectory_orig = (decltype(setCurrentDirectory_orig))DetourFunction((PBYTE)SetCurrentDirectoryA, (PBYTE)MySetCurrentDirectory);
+		detour::hookApi(setCurrentDirectory_orig, MySetCurrentDirectory, "kernel32.dll", "SetCurrentDirectoryA");
 		
 		detour::trace("Hooking WindowProc");
-		windowProc_orig = (decltype(windowProc_orig))DetourFunction((PBYTE)windowProc_orig, (PBYTE)MyWindowProc);
+		detour::hook(windowProc_orig, MyWindowProc, "doWindowProc");
 
 		char buffer[MAX_PATH + 1] = { 0 };
 		GetModuleFileNameA(NULL, buffer, MAX_PATH);

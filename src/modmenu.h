@@ -5,7 +5,6 @@
 #include <cstdio>
 #include <fstream>
 #include <vector>
-#include "detours.h"
 
 namespace darkomen {
 namespace modmenu {
