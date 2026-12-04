@@ -30,6 +30,9 @@
     <ClCompile Include="src\portrait_bk.cpp">
       <Filter>Quelldateien</Filter>
     </ClCompile>
+    <ClCompile Include="src\skip_intro.cpp">
+      <Filter>Quelldateien</Filter>
+    </ClCompile>
     <ClCompile Include="src\string_table.cpp">
       <Filter>Quelldateien</Filter>
     </ClCompile>

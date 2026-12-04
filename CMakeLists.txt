@@ -25,6 +25,7 @@ set(DARKPATCH_SOURCES
 	src/multiplayer_scene.cpp
 	src/no_cd.cpp
 	src/portrait_bk.cpp
+	src/skip_intro.cpp
 	src/string_table.cpp
 	src/util.cpp
 	src/whmtg.cpp
