@@ -93,7 +93,7 @@ namespace display
 	DATA( g_Cfg_LowResTextures,					DWORD, 0x004BF0FC ); // { 0=ltextures, 1=textures }           
 
 
-	void GetOptionFromReg_Helper( HKEY hKey, char* name, DWORD& va ){
+	void GetOptionFromReg_Helper( HKEY hKey, const char* name, DWORD& va ){
 		DWORD dwBufSize = 63;
 		char szBuf[64];
 		DWORD dwType;

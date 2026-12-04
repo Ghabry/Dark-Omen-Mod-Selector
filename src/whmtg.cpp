@@ -19,9 +19,9 @@ struct LABEL_ENTRY
 struct SCRIPT_OP { 
 	uintptr_t address;
 	int name_len;
-	char* name;
+	const char* name;
 	int arg_cnt;
-	char* arg_type;
+	const char* arg_type;
 };
 
 char* string_table[10240] = { 0 };
@@ -280,7 +280,7 @@ bool ImportScript( const char* szFileName )
 
 			// do args
 			int count = 0;
-			while( len = GetTok( str ) ) // loop until end of line
+			while( ( len = GetTok( str ) ) ) // loop until end of line
 			{
 				if( count < op->arg_cnt )
 				{
@@ -422,7 +422,7 @@ bool ImportScript( const char* szFileName )
 										break;
 								}
 							}
-							if( dw == -1 )
+							if( dw == (DWORD)-1 )
 							{
 								darkomen::detour::trace("WHMTG: line %d: bad formatting, unrecognized relationship/comparision operator. Arg# %d.", line, count);
 								goto lbl_end;

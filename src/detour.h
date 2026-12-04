@@ -37,7 +37,7 @@ namespace detour {
 	bool hookMid(int addr, int len, MidHookFn fn);
 
 	void init();
-	void trace(char* fmt, ...);
+	void trace(const char* fmt, ...);
 
 	/**
 	 * Hooks a Win32 API. `orig` is first set to the export from GetProcAddress: &CreateFileA in this DLL is the

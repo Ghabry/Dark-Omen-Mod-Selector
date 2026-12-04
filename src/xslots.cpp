@@ -29,7 +29,7 @@ namespace xslots
 	FUNC( ImgCache_AddIconFrames, 0x00435340, void, __cdecl, ( DWORD dx_something, DWORD, void* loaded_ban_ptr, DWORD, DWORD, DWORD, DWORD, DWORD ) );
 	FUNC( SpriteType_Load, 0x00448500, void, __cdecl, ( DWORD dx_something, DWORD unused, char* szPath, void* loaded_spr_ptr ) );
 	FUNC( IconType_Load, 0x00434B80, void, __cdecl, ( DWORD, char* szPath, void* loaded_spr_ptr, DWORD, DWORD, DWORD ) );
-	FUNC( replacePath, 0x0048A010, char*, __cdecl, ( char* szPath ) );
+	FUNC( replacePath, 0x0048A010, char*, __cdecl, ( const char* szPath ) );
 	FUNC( Heads_BuildBattleSlotSetup, 0x004018A0, void, __cdecl, ( DWORD* ) );
 	FUNC( memset, 0x004B07C0, void*, __cdecl, ( void* buffer, int ch, size_t count ) );
 	FUNC( memcpy, 0x004AFCB0, void*, __cdecl, ( void *to, const void *from, size_t count ) );
@@ -71,7 +71,7 @@ namespace xslots
 
 	DWORD __cdecl GetType( DWORD index ){ return SpriteTable[index].type_id; } // replaces SpriteType_GetKind (0x004184B0)
 	DWORD __cdecl AddRef( DWORD index ){ return SpriteTable[index].ref_count++; } // replaces SpriteType_AddRef (0x004184D0)
-	void __cdecl ZeroRef(){ for( int i = 0; i < _countof( SpriteTable ); i++ ) SpriteTable[i].ref_count = 0; } // replaces SpriteTypes_ReleaseAll (0x00418510)
+	void __cdecl ZeroRef(){ for( size_t i = 0; i < _countof( SpriteTable ); i++ ) SpriteTable[i].ref_count = 0; } // replaces SpriteTypes_ReleaseAll (0x00418510)
 	DWORD __cdecl GetLoadedIndex( DWORD index ){ return SpriteTable[index].loaded_index; } // replaces SpriteType_GetHandle (0x00418540)
 	DWORD __cdecl Release( DWORD index ) // replaces SpriteType_Release (0x004184F0)
 	{
@@ -83,7 +83,7 @@ namespace xslots
 		if( *arg0 == 0 ){
 			Heads_BuildBattleSlotSetup( arg0 );	// call original
 			int count = *((DWORD*)0x005014FC); // g_BattleHeadSlotSetup.headCount
-			for( int i = X_PORTRAIT_FIRST; i <= X_PORTRAIT_LAST; i++ ){
+			for( DWORD i = X_PORTRAIT_FIRST; i <= X_PORTRAIT_LAST; i++ ){
 				if( SpriteTable[i].ref_count != 0 ){ // if used then add to table
 					*((DWORD*)(0x00501500 + count++ * 8)) /* g_BattleHeadSlotSetup.heads[] */ = SpriteTable[i].loaded_index;
 				}
@@ -96,7 +96,7 @@ namespace xslots
 		// init new portraits in sprite table
 		// note: game crashes for id > 0x7F
 		int id = 0x3F; // entry index in heads.db
-		for( int i = X_PORTRAIT_FIRST; i <= X_PORTRAIT_LAST; i++ ){
+		for( DWORD i = X_PORTRAIT_FIRST; i <= X_PORTRAIT_LAST; i++ ){
 			SpriteTable[ i ].loaded_index = id++;
 		}
 
@@ -122,7 +122,7 @@ namespace xslots
 
 
 	void __cdecl LoadedSpriteArrayUnloaded( ){ // replaces Sprites_FreeTable (0x0042B600)
-		for( int i = 0; i < _countof(SpriteTable); i++ ){
+		for( size_t i = 0; i < _countof(SpriteTable); i++ ){
 			// portraits have a hard-coded loaded_index... so skip them
 			if( i == PORTRAIT_FIRST ){ i = PORTRAIT_LAST; continue; }
 			if( i == X_PORTRAIT_FIRST ){ i = X_PORTRAIT_LAST; continue; }
@@ -134,7 +134,7 @@ namespace xslots
 		memset( Loaded_Sprite_Array, 0, sizeof( Loaded_Sprite_Array ) );
 		int loaded_count = 0;
 		
-		for( int i = SPRITE_FIRST; i <= SPRITE_LAST; i++ ){
+		for( DWORD i = SPRITE_FIRST; i <= SPRITE_LAST; i++ ){
 			if( SpriteTable[i].ref_count != 0 ){ // load sprite if used
 				char szPath[MAX_PATH];
 				wsprintfA( szPath, replacePath( "[SPRITES]\\%s.spr" ), SpriteTable[i].name );				
@@ -145,7 +145,7 @@ namespace xslots
 				}
 			}
 		}
-		for( int i = X_SPRITE_FIRST; i <= X_SPRITE_LAST; i++ ){
+		for( DWORD i = X_SPRITE_FIRST; i <= X_SPRITE_LAST; i++ ){
 			if( SpriteTable[i].ref_count != 0 ){ // load sprite if used
 				char szPath[MAX_PATH];
 				wsprintfA( szPath, replacePath( "[SPRITES]\\%s.spr" ), SpriteTable[i].name );				
@@ -165,7 +165,7 @@ namespace xslots
 		memset( Loaded_Banner_Array, 0, sizeof( Loaded_Banner_Array ) );
 		ImgCache_Create( *((DWORD*)0x005014BC), 0xA0, 0x004D6EC0, 8, 0x00526D20, (*((DWORD*)0x00501AAC) & 0x10) ); // ImgCache_Create( DAT_005014bc, 0xA0, DAT_004d6ec0, 8, &g_ScreenSpriteCache, g_SceneRenderFlags & 0x10 )
 		int loaded_count = 0;
-		for( int i = BANNER_FIRST; i <= BANNER_LAST; i++ ){
+		for( DWORD i = BANNER_FIRST; i <= BANNER_LAST; i++ ){
 			if( SpriteTable[i].ref_count != 0 ){ // load banner if used
 				wsprintfA( szPath, "[BANNERS]\\%s.spr", SpriteTable[i].name );
 				IconType_Load( *((DWORD*)0x00526D20), szPath, &Loaded_Banner_Array[loaded_count], 1, 1, (*((DWORD*)0x00501AAC) & 0x10) );
@@ -178,7 +178,7 @@ namespace xslots
 				}
 			}
 		}
-		for( int i = X_BANNER_FIRST; i <= X_BANNER_LAST; i++ ){
+		for( DWORD i = X_BANNER_FIRST; i <= X_BANNER_LAST; i++ ){
 			if( SpriteTable[i].ref_count != 0 ){ // load banner if used
 				wsprintfA( szPath, "[BANNERS]\\%s.spr", SpriteTable[i].name );
 				IconType_Load( *((DWORD*)0x00526D20), szPath, &Loaded_Banner_Array[loaded_count], 1, 1, (*((DWORD*)0x00501AAC) & 0x10) );

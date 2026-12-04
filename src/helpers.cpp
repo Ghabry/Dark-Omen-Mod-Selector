@@ -1,7 +1,7 @@
 #include "header.h"
 
 
-void __cdecl Log( char* fmt, ... )
+void __cdecl Log( const char* fmt, ... )
 {
 	static char buf[1024];
 	va_list args;

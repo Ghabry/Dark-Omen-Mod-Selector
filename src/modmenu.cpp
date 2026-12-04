@@ -145,7 +145,7 @@ namespace modmenu {
 					}
 
 					file.getline(modList + i * 308, 51);
-					if ((modList + i * 308) == NULL)
+					if (modList[i * 308] == '\0')
 					{
 						detour::trace("ERROR: First line of %s is empty", modfile.c_str());
 						continue;
@@ -157,7 +157,7 @@ namespace modmenu {
 					}
 
 					detour::trace("Mod is valid");
-					strncpy(modList + i * 308 + 53, findData.cFileName, 252);
+					snprintf(modList + i * 308 + 53, 253, "%s", findData.cFileName);
 					file.close();
 					++i;
 				}
@@ -297,7 +297,7 @@ namespace modmenu {
 			file.getline(buffer, MAX_PATH);
 			currentMod = buffer;
 			lastMod = getCurrentModPath();
-			if (lastMod.empty() || getFileAttributes_orig(lastMod.c_str()) == -1)
+			if (lastMod.empty() || getFileAttributes_orig(lastMod.c_str()) == INVALID_FILE_ATTRIBUTES)
 			{
 				detour::trace("Mod was invalid, reverting to original game");
 				currentMod = "";
@@ -396,7 +396,7 @@ namespace modmenu {
 			std::string modsavePath(getCurrentModPath() + "\\SaveGame");
 
 			// Create directory if missing
-			if (getFileAttributes_orig(modsavePath.c_str()) == -1)
+			if (getFileAttributes_orig(modsavePath.c_str()) == INVALID_FILE_ATTRIBUTES)
 			{
 				detour::trace("Creating save directory: %s", modsavePath.c_str());
 				if (!CreateDirectoryA(modsavePath.c_str(), NULL)) {
@@ -418,9 +418,9 @@ namespace modmenu {
 			std::string mod2parm(getCurrentModPath() + "\\GameData\\2parm");
 
 			// Create directory if missing
-			if (getFileAttributes_orig(mod2parm.c_str()) == -1)
+			if (getFileAttributes_orig(mod2parm.c_str()) == INVALID_FILE_ATTRIBUTES)
 			{
-				if (getFileAttributes_orig(modgamedata.c_str()) == -1) {
+				if (getFileAttributes_orig(modgamedata.c_str()) == INVALID_FILE_ATTRIBUTES) {
 					detour::trace("Creating GameData directory: %s", modgamedata.c_str());
 					if (!CreateDirectoryA(modgamedata.c_str(), NULL)) {
 						detour::trace("ERROR: Directory creation failed");
@@ -436,7 +436,7 @@ namespace modmenu {
 			return findFirstFile_orig(newPath.c_str(), lpFindFileData);
 		}
 
-		if (getFileAttributes_orig(newPath.c_str()) == -1)
+		if (getFileAttributes_orig(newPath.c_str()) == INVALID_FILE_ATTRIBUTES)
 		{
 			// Not in mod directory, use original path
 			return findFirstFile_orig(lpFileName, lpFindFileData);
@@ -470,7 +470,7 @@ namespace modmenu {
 			return deleteFile_orig(lpFileName);
 		}
 
-		if (getFileAttributes_orig(newPath.c_str()) == -1)
+		if (getFileAttributes_orig(newPath.c_str()) == INVALID_FILE_ATTRIBUTES)
 		{
 			// Redirected file does not exist, delete original file instead
 			return deleteFile_orig(lpFileName);
@@ -520,7 +520,7 @@ namespace modmenu {
 			newPathNew = fileNameNew;
 		}
 
-		if (redirectExisting && getFileAttributes_orig(newPathExisting.c_str()) == -1) {
+		if (redirectExisting && getFileAttributes_orig(newPathExisting.c_str()) == INVALID_FILE_ATTRIBUTES) {
 			// File being copied exists in dark omen path but not in mod path -> use non-redirected name
 			newPathExisting = lpExistingFileName;
 		}
@@ -530,7 +530,7 @@ namespace modmenu {
 			// Try creating target directory
 
 			std::string newPathNewDirectory = getPathOfFile(newPathNew);
-			if (getFileAttributes_orig(newPathNewDirectory.c_str()) == -1) {
+			if (getFileAttributes_orig(newPathNewDirectory.c_str()) == INVALID_FILE_ATTRIBUTES) {
 				detour::trace("Creating directory: %s", newPathNewDirectory.c_str());
 				if (!CreateDirectoryA(newPathNewDirectory.c_str(), NULL)) {
 					detour::trace("ERROR: Directory creation failed");
@@ -568,7 +568,7 @@ namespace modmenu {
 			return setFileAttributes_orig(lpFileName, dwFileAttributes);
 		}
 
-		if (getFileAttributes_orig(newPath.c_str()) == -1)
+		if (getFileAttributes_orig(newPath.c_str()) == INVALID_FILE_ATTRIBUTES)
 		{
 			// Redirected file does not exist, use original file
 			return setFileAttributes_orig(lpFileName, dwFileAttributes);
@@ -602,7 +602,7 @@ namespace modmenu {
 		}
 
 		DWORD result = getFileAttributes_orig(newPath.c_str());
-		if (result == -1)
+		if (result == INVALID_FILE_ATTRIBUTES)
 		{
 			// Redirected file does not exist, use original file
 			return getFileAttributes_orig(lpFileName);
@@ -636,8 +636,8 @@ namespace modmenu {
 		// Logic different to other hooks
 		// Only redirect when the original path does not exist
 		// When it exists SetCurrentDirectory will succeed and CreateFile redirection is possible
-		if (getFileAttributes_orig(fileName) == -1)	{
-			if (getFileAttributes_orig(newPath.c_str()) == -1)
+		if (getFileAttributes_orig(fileName) == INVALID_FILE_ATTRIBUTES)	{
+			if (getFileAttributes_orig(newPath.c_str()) == INVALID_FILE_ATTRIBUTES)
 			{
 				// Redirected file does not exist, use original file
 				return setCurrentDirectory_orig(lpPathName);
@@ -737,7 +737,7 @@ namespace modmenu {
 			darkomenPath = doPath;
 			darkomenModPath = darkomenPath + "\\Mods";
 			detour::trace("Mod folder path: %s", darkomenModPath.c_str());
-			if (getFileAttributes_orig(darkomenModPath.c_str()) != -1)
+			if (getFileAttributes_orig(darkomenModPath.c_str()) != INVALID_FILE_ATTRIBUTES)
 			{
 				// Yeah!
 				detour::trace("Mods folder found");
@@ -868,7 +868,7 @@ namespace modmenu {
 
 		std::string whmtg = getCurrentModPath() + "\\whmtg.txt";
 
-		if (getFileAttributes_orig(whmtg.c_str()) == -1)
+		if (getFileAttributes_orig(whmtg.c_str()) == INVALID_FILE_ATTRIBUTES)
 		{
 			detour::trace("No whmtg.txt found at %s. No script loaded.", whmtg.c_str());
 			return;
@@ -894,7 +894,7 @@ namespace modmenu {
 
 		std::string whmtg = getCurrentModPath() + "\\PRG_ENG\\xslots.txt";
 
-		if (getFileAttributes_orig(whmtg.c_str()) == -1) {
+		if (getFileAttributes_orig(whmtg.c_str()) == INVALID_FILE_ATTRIBUTES) {
 			detour::trace("No xslots.txt found at %s. No script loaded.", whmtg.c_str());
 			return;
 		}

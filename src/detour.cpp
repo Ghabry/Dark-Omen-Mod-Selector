@@ -108,7 +108,7 @@ namespace detour {
 			MH_STATUS s = MH_Initialize();
 			if (s != MH_OK && s != MH_ERROR_ALREADY_INITIALIZED)
 			{
-				trace((char*)"MinHook init failed: %s", MH_StatusToString(s));
+				trace("MinHook init failed: %s", MH_StatusToString(s));
 				return false;
 			}
 			initialized = true;
@@ -121,7 +121,7 @@ namespace detour {
 			s = MH_EnableHook(target);
 		if (s != MH_OK)
 		{
-			trace((char*)"Hooking %s at %p failed: %s", name, target, MH_StatusToString(s));
+			trace("Hooking %s at %p failed: %s", name, target, MH_StatusToString(s));
 			return false;
 		}
 		*orig = trampoline;
@@ -152,7 +152,7 @@ namespace detour {
 		}
 	}
 
-	void trace(char* fmt, ...)
+	void trace(const char* fmt, ...)
 	{
 		if (traceEnabled)
 		{

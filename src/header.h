@@ -31,4 +31,4 @@ char* ReadInFile( const char* szFileName );
 DWORD ReadOutWord( char* dst, DWORD dst_size, char* src, DWORD* src_bytes_read );
 DWORD ReadOutInteger( char* src, DWORD* src_bytes_read );
 void SkipWhiteSpaceAndComments( char*& str );
-void __cdecl Log( char* fmt, ... );
+void __cdecl Log( const char* fmt, ... );

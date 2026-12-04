@@ -7,7 +7,7 @@ namespace portrait_bk
 	struct PORTRAIT_BACKGROUND
 	{
 		unsigned long index;
-		char* szFile; // no file extension
+		const char* szFile; // no file extension
 	};
 
 	PORTRAIT_BACKGROUND PortraitBackgroundTable[] = {            
