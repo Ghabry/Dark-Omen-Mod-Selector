@@ -276,8 +276,7 @@ namespace replay
 		namespace mm = darkomen::modmenu;
 		if (mm::darkomenPath.empty())
 			return std::string();
-		bool mod = !mm::modHookFailed && !mm::currentMod.empty();
-		return (mod ? mm::getCurrentModPath() : mm::darkomenPath) + "\\Replays";
+		return mm::redirectToMod(mm::darkomenPath + "\\Replays");
 	}
 
 	std::string sanitize(const char* s)

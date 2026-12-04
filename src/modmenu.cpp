@@ -1190,5 +1190,17 @@ namespace modmenu {
 
 		return getCurrentModPath() + subdir;
 	}
+
+	std::string redirectToMod(const std::string& path)
+	{
+		if (modHookFailed || currentMod.empty())
+			return path;
+		char fullPath[MAX_PATH + 1];
+		DWORD len = GetFullPathNameA(path.c_str(), sizeof(fullPath), fullPath, NULL);
+		if (len == 0 || len > MAX_PATH)
+			return path;
+		std::string modPath = toModPath(fullPath);
+		return modPath.empty() ? path : modPath;
+	}
 }
 }

@@ -357,7 +357,7 @@ namespace skirmish
 	{
 		static const char* const raceNames[3] = { "Allied", "Greenskin", "Undead" };
 		std::vector<ArmyInfo> armies;
-		std::string dir = replacePath_orig("[2PARMY]");
+		std::string dir = darkomen::modmenu::redirectToMod(replacePath_orig("[2PARMY]"));
 		WIN32_FIND_DATAA findData;
 		HANDLE handle = findFirstFile_orig((dir + "\\*.arm").c_str(), &findData);
 		if (handle == INVALID_HANDLE_VALUE)

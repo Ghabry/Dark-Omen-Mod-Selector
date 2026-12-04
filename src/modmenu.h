@@ -20,7 +20,7 @@ namespace modmenu {
 	//FILE* a = fopen("!blub.txt", "w");
 
 	extern bool modHookFailed;
-	
+
 	extern int modMenuState;
 
 	/** Screens of the Mod Selector, NEXT_MAINMENU leaves it */
@@ -155,7 +155,7 @@ namespace modmenu {
 	 */
 	//char* replacePath(char* path);
 
-	/** 
+	/**
 	 * Applies all hooks to Dark Omen
 	 */
 	void applyHooks();
@@ -172,5 +172,8 @@ namespace modmenu {
 
 	bool isInDarkOmenPath(const std::string& path);
 	std::string toModPath(const std::string& path);
+
+	// Returns the mod's copy of a folder or file in the game folder while a mod is loaded
+	std::string redirectToMod(const std::string& path);
 }
 }
