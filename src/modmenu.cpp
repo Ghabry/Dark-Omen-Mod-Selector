@@ -307,13 +307,13 @@ namespace modmenu {
 	}
 
 	HANDLE WINAPI MyCreateFileA(
-		__in      LPCSTR lpFileName,
-		__in      DWORD dwDesiredAccess,
-		__in      DWORD dwShareMode,
-		__in_opt  LPSECURITY_ATTRIBUTES lpSecurityAttributes,
-		__in      DWORD dwCreationDisposition,
-		__in      DWORD dwFlagsAndAttributes,
-		__in_opt  HANDLE hTemplateFile
+		LPCSTR lpFileName,
+		DWORD dwDesiredAccess,
+		DWORD dwShareMode,
+		LPSECURITY_ATTRIBUTES lpSecurityAttributes,
+		DWORD dwCreationDisposition,
+		DWORD dwFlagsAndAttributes,
+		HANDLE hTemplateFile
 		)
 	{
 
@@ -357,8 +357,8 @@ namespace modmenu {
 	}
 
 	HANDLE WINAPI MyFindFirstFileA(
-		__in   LPCSTR lpFileName,
-		__out  LPWIN32_FIND_DATA lpFindFileData
+		LPCSTR lpFileName,
+		LPWIN32_FIND_DATA lpFindFileData
 		)
 	{
 		if (modHookFailed || currentMod.empty())
@@ -448,7 +448,7 @@ namespace modmenu {
 	}
 
 	BOOL WINAPI MyDeleteFileA(
-		__in  LPCTSTR lpFileName
+		LPCTSTR lpFileName
 		)
 	{
 		if (modHookFailed || currentMod.empty())
@@ -693,33 +693,33 @@ namespace modmenu {
 
 		// Hook Option Menu and show Mod Menu instead
 		detour::trace("Hooking Option Menu");
-		optionMenu_orig = (noarg_int_t)DetourFunction((PBYTE)optionMenu_orig, (PBYTE)modMenu);
+		optionMenu_orig = (decltype(optionMenu_orig))DetourFunction((PBYTE)optionMenu_orig, (PBYTE)modMenu);
 
-		//replacePath_orig = (replacePath_t)DetourFunction((PBYTE)replacePath_orig, (PBYTE)replacePath);
+		//replacePath_orig = (decltype(replacePath_orig))DetourFunction((PBYTE)replacePath_orig, (PBYTE)replacePath);
 
 		detour::trace("Hooking CreateFile");
-		createFile_orig = (createFile_t)DetourFunction((PBYTE)CreateFileA, (PBYTE)MyCreateFileA);
+		createFile_orig = (decltype(createFile_orig))DetourFunction((PBYTE)CreateFileA, (PBYTE)MyCreateFileA);
 
 		detour::trace("Hooking FindFirstFile");
-		findFirstFile_orig = (findFirstFile_t)DetourFunction((PBYTE)FindFirstFileA, (PBYTE)MyFindFirstFileA);
+		findFirstFile_orig = (decltype(findFirstFile_orig))DetourFunction((PBYTE)FindFirstFileA, (PBYTE)MyFindFirstFileA);
 
 		detour::trace("Hooking DeleteFile");
-		deleteFile_orig = (deleteFile_t)DetourFunction((PBYTE)DeleteFileA, (PBYTE)MyDeleteFileA);
+		deleteFile_orig = (decltype(deleteFile_orig))DetourFunction((PBYTE)DeleteFileA, (PBYTE)MyDeleteFileA);
 
 		detour::trace("Hooking CopyFile");
-		copyFile_orig = (copyFile_t)DetourFunction((PBYTE)CopyFileA, (PBYTE)MyCopyFileA);
+		copyFile_orig = (decltype(copyFile_orig))DetourFunction((PBYTE)CopyFileA, (PBYTE)MyCopyFileA);
 
 		detour::trace("Hooking SetFileAttributes");
-		setFileAttributes_orig = (setFileAttributes_t)DetourFunction((PBYTE)SetFileAttributesA, (PBYTE)MySetFileAttributes);
+		setFileAttributes_orig = (decltype(setFileAttributes_orig))DetourFunction((PBYTE)SetFileAttributesA, (PBYTE)MySetFileAttributes);
 
 		detour::trace("Hooking GetFileAttributes");
-		getFileAttributes_orig = (getFileAttributes_t)DetourFunction((PBYTE)GetFileAttributesA, (PBYTE)MyGetFileAttributes);
+		getFileAttributes_orig = (decltype(getFileAttributes_orig))DetourFunction((PBYTE)GetFileAttributesA, (PBYTE)MyGetFileAttributes);
 
 		detour::trace("Hooking SetCurrentDirectory");
-		setCurrentDirectory_orig = (setCurrentDirectory_t)DetourFunction((PBYTE)SetCurrentDirectoryA, (PBYTE)MySetCurrentDirectory);
+		setCurrentDirectory_orig = (decltype(setCurrentDirectory_orig))DetourFunction((PBYTE)SetCurrentDirectoryA, (PBYTE)MySetCurrentDirectory);
 		
 		detour::trace("Hooking WindowProc");
-		windowProc_orig = (windowProc_t)DetourFunction((PBYTE)windowProc_orig, (PBYTE)MyWindowProc);
+		windowProc_orig = (decltype(windowProc_orig))DetourFunction((PBYTE)windowProc_orig, (PBYTE)MyWindowProc);
 
 		char buffer[MAX_PATH + 1] = { 0 };
 		GetModuleFileNameA(NULL, buffer, MAX_PATH);

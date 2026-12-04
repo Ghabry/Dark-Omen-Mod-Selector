@@ -27,9 +27,6 @@
     <ClCompile Include="src\util.cpp">
       <Filter>Quelldateien</Filter>
     </ClCompile>
-    <ClCompile Include="src\functions.cpp">
-      <Filter>Quelldateien</Filter>
-    </ClCompile>
     <ClCompile Include="src\portrait_bk.cpp">
       <Filter>Quelldateien</Filter>
     </ClCompile>

@@ -28,7 +28,7 @@ void SkipWhiteSpaceAndComments( char*& str ){
 // does not support decimal point
 // does not support +/- signs
 // returns value or 0 
-DWORD ReadOutInteger( char* src, __out_opt DWORD* src_bytes_read ){
+DWORD ReadOutInteger( char* src, DWORD* src_bytes_read ){
 	char* str = src;
 	DWORD acc = 0;
 
@@ -55,7 +55,7 @@ DWORD ReadOutInteger( char* src, __out_opt DWORD* src_bytes_read ){
 // src and dst must not overlap...
 // dst gets null terminated
 // returns the number of bytes required to hold the output...
-DWORD ReadOutWord( char* dst, DWORD dst_size, char* src, __out_opt DWORD* src_bytes_read ){
+DWORD ReadOutWord( char* dst, DWORD dst_size, char* src, DWORD* src_bytes_read ){
 	char* str = src;
 	DWORD cnt = 0;
 	BOOL quoted = FALSE;

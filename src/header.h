@@ -28,7 +28,7 @@ namespace dgvoodoo			{ void Load(); void Unload(); }
 
 // helpers.cpp
 char* ReadInFile( const char* szFileName );
-DWORD ReadOutWord( char* dst, DWORD dst_size, char* src, __out_opt DWORD* src_bytes_read );
-DWORD ReadOutInteger( char* src, __out_opt DWORD* src_bytes_read );
+DWORD ReadOutWord( char* dst, DWORD dst_size, char* src, DWORD* src_bytes_read );
+DWORD ReadOutInteger( char* src, DWORD* src_bytes_read );
 void SkipWhiteSpaceAndComments( char*& str );
 void __cdecl Log( char* fmt, ... );

@@ -70,48 +70,48 @@ namespace modmenu {
 	void updateCurrentMod();
 
 	HANDLE WINAPI MyCreateFileA(
-		__in      LPCSTR lpFileName,
-		__in      DWORD dwDesiredAccess,
-		__in      DWORD dwShareMode,
-		__in_opt  LPSECURITY_ATTRIBUTES lpSecurityAttributes,
-		__in      DWORD dwCreationDisposition,
-		__in      DWORD dwFlagsAndAttributes,
-		__in_opt  HANDLE hTemplateFile
+		LPCSTR lpFileName,
+		DWORD dwDesiredAccess,
+		DWORD dwShareMode,
+		LPSECURITY_ATTRIBUTES lpSecurityAttributes,
+		DWORD dwCreationDisposition,
+		DWORD dwFlagsAndAttributes,
+		HANDLE hTemplateFile
 		);
 
 	HANDLE WINAPI MyFindFirstFileA(
-		__in   LPCSTR lpFileName,
-		__out  LPWIN32_FIND_DATA lpFindFileData
+		LPCSTR lpFileName,
+		LPWIN32_FIND_DATA lpFindFileData
 	);
 
 	BOOL WINAPI MyDeleteFileA(
-		__in  LPCTSTR lpFileName
+		LPCTSTR lpFileName
 	);
 
 	BOOL WINAPI MyCopyFileA(
-		_In_ LPCTSTR lpExistingFileName,
-		_In_ LPCTSTR lpNewFileName,
-		_In_ BOOL    bFailIfExists
+		LPCTSTR lpExistingFileName,
+		LPCTSTR lpNewFileName,
+		BOOL    bFailIfExists
 	);
 
 	BOOL WINAPI MySetFileAttributes(
-		_In_ LPCTSTR lpFileName,
-		_In_ DWORD   dwFileAttributes
+		LPCTSTR lpFileName,
+		DWORD   dwFileAttributes
 	);
 
 	DWORD WINAPI MyGetFileAttributes(
-		_In_ LPCTSTR lpFileName
+		LPCTSTR lpFileName
 	);
 
 	BOOL WINAPI MySetCurrentDirectory(
-		_In_ LPCTSTR lpPathName
+		LPCTSTR lpPathName
 		);
 
 	LRESULT CALLBACK MyWindowProc(
-		_In_ HWND   hwnd,
-		_In_ UINT   uMsg,
-		_In_ WPARAM wParam,
-		_In_ LPARAM lParam
+		HWND   hwnd,
+		UINT   uMsg,
+		WPARAM wParam,
+		LPARAM lParam
 	);
 
 	/**

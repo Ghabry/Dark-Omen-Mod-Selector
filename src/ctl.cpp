@@ -22,7 +22,7 @@ namespace ctl
 	int16_t* g_CTL_ip;
 	int32_t** g_CTL_curFunc;
 
-	noarg_int_t Battle_ResetState_orig = (noarg_int_t)0x4714B0;
+	auto Battle_ResetState_orig = reinterpret_cast<int (*)()>(0x4714B0);
 
 	int Battle_ResetStateHook() {
 		// Reset deployment limit
@@ -59,7 +59,7 @@ namespace ctl
 		CTL_OpcodeTable[241] = f1_opcode_handler;
 		CTL_OpcodeTable[242] = f2_opcode_handler;
 
-		Battle_ResetState_orig = (noarg_int_t)DetourFunction((PBYTE)Battle_ResetState_orig, (PBYTE)Battle_ResetStateHook);
+		Battle_ResetState_orig = (decltype(Battle_ResetState_orig))DetourFunction((PBYTE)Battle_ResetState_orig, (PBYTE)Battle_ResetStateHook);
 	}
 
 	void Unload() {
