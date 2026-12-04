@@ -1,7 +1,6 @@
 #pragma once
 
 // Battle recording (darkpatch.ini GameRecording) and the REPLAY screen of the Mod Selector.
-// Design, file formats and test plan: aidocs/REPLAY.md.
 
 #include <windows.h>
 #include <string>
@@ -11,13 +10,13 @@ namespace replay
 {
 	struct RecordingInfo
 	{
-		std::string base;      // full path without extension, [ARMYTMP]\replays\<name>
+		std::string base;      // full path without extension, <game or mod folder>\Replays\<name>
 		std::string fileName;  // <name>
 		std::string battle;    // WHMTG battle name, e.g. "B1_04"
 		std::string date;      // "2026-12-03 19:41:05"
 		std::string mod;       // mod folder active when recorded, "" for the original game
 		unsigned int lastTick; // last recorded battle tick, 0 when the recording was not finished
-		bool hasPlg;           // the frame log exists
+		bool hasPlg;           // the frame log is in the .plr, or beside it when not finished
 	};
 
 	// Installs the hooks. They record nothing until setRecordingEnabled(true).
@@ -25,7 +24,7 @@ namespace replay
 
 	void setRecordingEnabled(bool on);
 
-	// All recordings in [ARMYTMP]\replays, newest first
+	// All recordings in the Replays folder of the game or the active mod, newest first
 	std::vector<RecordingInfo> listRecordings();
 
 	// Sets up the recorded battle and switches runtimeLoop to the battle start (state 0xe).

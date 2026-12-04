@@ -1,18 +1,20 @@
 // Battle recording and replay for single-player battles.
 //
-// Recording (darkpatch.ini GameRecording=1): every campaign battle is logged through the game's own
-// single-player net log (local Mind session, frame log .plg and army file .plh) into
-// [ARMYTMP]\replays\<date>_<battle>, plus our .rpx: battle, seed, campaign state, the army before the
-// battle and per-tick tracks of the inputs that do not travel as commands (camera yaw, overhead view,
-// local status changes) and of the battle RNG state. The game's logsingle option is not used.
+// Recording (darkpatch.ini GameRecording=1): every campaign battle is recorded into one .plr file in
+// Replays\ of the game folder, or of the mod folder while a mod is active. The battle runs in a local
+// Mind session in record mode, as with the game's logsingle option (which is not used): the Mind server
+// writes the frame log (.plg, every command the player gave) beside the .plr. The .plr holds the battle,
+// seed, campaign state, the army before the battle and per-tick tracks of the inputs that do not travel as
+// commands (camera yaw, overhead view, local status changes), of the battle RNG state and, every 5 ticks,
+// of the state of every regiment of both sides. When the session is closed after the battle the frame log
+// is appended to the .plr and deleted.
 //
 // Replay (Mod Selector, REPLAY): restores the recorded army, seed and campaign state, starts the battle
-// through runtimeLoop state 0xe and opens the local Mind session in replay mode 2 on the .plg. The tracks
-// are fed back, local commands are dropped and the RNG state is compared every tick (desync check).
+// through runtimeLoop state 0xe and opens the local Mind session in replay mode 2 on the frame log, which
+// is copied out of the .plr into the temp folder. The tracks
+// are fed back, local commands are dropped, the RNG state is compared every tick and the regiment states
+// every 5 ticks (desync check, naming the first regiment and field that differ).
 // When the battle ends the REPLAY screen opens again. F8 cycles the replay speed.
-//
-// Design, file formats and test plan: aidocs/REPLAY.md. Background: Documentation/Dark Omen/mp-battle.md
-// ("Net log and replay"). Not tested in game yet.
 
 #include "header.h"
 #include "replay.h"
@@ -51,6 +53,8 @@ namespace replay
 	DATA(g_NetCurrentTick, int, 0x4D5E70);
 	DATA(g_BattleInputActive, int, 0x4E33EC);
 	DATA(g_BattleRandSeed, DWORD, 0x567E4C);
+	DATA(g_BattleUnits, BYTE*, 0x567D94);
+	DATA(g_BattleUnitCapacity, int, 0x567D98);
 	DATA(g_MindServerFrame, int, 0x4F7540);
 	DATA(g_MindClientLastFrame, int, 0x4F7550);
 	DATA(g_MindClientTick, int, 0x4F7554);
@@ -71,6 +75,9 @@ namespace replay
 	const int noTick = (int)0x80000001;  // never a client tick, they start at -1
 	const int colorSystem = 0x4BF394;    // the second argument the game passes to Net_ShowMessage
 	const int msPerTick = 66;            // MindNet_Client_RunTicks steps one tick per 66 ms
+	const int unitStateInterval = 5;     // ticks between two regiment state records, one server frame
+	const DWORD battleUnitSize = 0x628;
+	const DWORD plrVersion = 1;
 
 	FUNC(Camera_GetYaw512, 0x427EC0, int, __cdecl, ());
 	FUNC(View_TestFlag, 0x4556B0, int, __cdecl, (int flag));
@@ -110,11 +117,12 @@ namespace replay
 	const DWORD historyFullImm = 0x4232DF;   // Net_Init: MOV [ESP+0x44], Net_OnHistoryFull
 
 #pragma pack(push, 1)
-	struct RpxHeader
+	// .plr file: PlrHeader, army (armyBytes), tracks up to plgOffset, frame log (plgSize bytes) at the end
+	struct PlrHeader
 	{
-		char magic[4];          // "DORP"
+		char magic[4];          // "DOPR"
 		DWORD version;          // 1
-		DWORD headerSize;       // sizeof(RpxHeader)
+		DWORD headerSize;       // sizeof(PlrHeader)
 		char battle[64];        // WHMTG battle name, e.g. "B1_04"
 		char date[32];          // local time "2026-12-03 19:41:05"
 		char mod[64];           // mod folder, "" for the original game
@@ -125,8 +133,11 @@ namespace replay
 		int tutorialMode;
 		DWORD regimentCount;
 		DWORD armyBytes;        // 0xc0 + regimentCount * 0xbc, follows the header
-		DWORD plhSeed;          // the seed written into the .plg header, same source
-		DWORD reserved[7];
+		DWORD plgOffset;        // file offset of the frame log, 0 while the recording is not finished
+		DWORD plgSize;
+		int lastTick;           // last recorded tick, as in TRACK_END
+		DWORD finalSeed;        // final g_BattleRandSeed, as in TRACK_END
+		DWORD reserved[4];
 	};
 
 	struct TrackRec
@@ -136,7 +147,28 @@ namespace replay
 		WORD value;
 		DWORD data;
 	};
+
+	// One regiment in a TRACK_UNITS record, copied from its BattleUnit (Documentation/Dark Omen/battle-unit.md)
+	struct UnitState
+	{
+		WORD uid;               // +0x24 unique_id
+		BYTE alignment;         // +0x86 rf.alignment, side in bit 7
+		BYTE alive;             // +0x88 rf.active_units
+		int posX;               // +0xe0 16.16
+		int posY;               // +0xe4 16.16
+		WORD facing;            // +0xea 0..511
+		WORD flags2;            // +0xc8 movement state
+		DWORD flags0;           // +0xc0
+		DWORD flags1;           // +0xc4
+		short curFunc;          // +0x4a6 CTL function
+		short ip;               // +0x4a8 CTL ip
+		short retreatCounter;   // +0x58c
+		short soldiersRemoved;  // +0x580
+	};
 #pragma pack(pop)
+
+	static_assert(sizeof(PlrHeader) == 0x144, "PlrHeader is a file format");
+	static_assert(sizeof(UnitState) == 32, "UnitState must stay 32 bytes, it is a file format");
 
 	enum
 	{
@@ -144,10 +176,11 @@ namespace replay
 		TRACK_OVERHEAD = 2,  // value = 1 while the overhead map pauses the simulation, written on change
 		TRACK_SEED = 3,      // data = g_BattleRandSeed at the start of the tick, every tick
 		TRACK_STATUS = 4,    // value = game status set by local HUD input in this tick
+		TRACK_UNITS = 5,     // value = n, data = n * sizeof(UnitState); n UnitState follow. Every 5th tick.
 		TRACK_END = 0xFFFF   // tick = last tick, data = final g_BattleRandSeed
 	};
 
-	// Campaign state at the start of the battle, written into the .rpx
+	// Campaign state at the start of the battle, written into the .plr
 	struct Snapshot
 	{
 		bool valid = false;
@@ -164,7 +197,10 @@ namespace replay
 	{
 		bool active = false;
 		bool session = false;  // our log session is open and must be closed after the battle
+		bool merge = false;    // tracks closed, the frame log is appended once the session is closed
 		HANDLE file = INVALID_HANDLE_VALUE;
+		std::string base;
+		PlrHeader header;
 		std::vector<TrackRec> buffer;
 		int lastYaw = -1;
 		int lastOverhead = 0;
@@ -180,9 +216,14 @@ namespace replay
 		bool endShown = false;
 		int desyncTick = 0;
 		std::string plgPath;
+		bool tempPlg = false;   // plgPath is our copy in the temp folder, deleted after the replay
 		std::string battle;
-		RpxHeader header;
+		PlrHeader header;
 		std::vector<TrackRec> yaw, overhead, seed, status;
+		std::vector<TrackRec> units;     // TRACK_UNITS headers, data = offset into unitStates
+		std::vector<UnitState> unitStates;
+		size_t nextUnits = 0;
+		bool unitDesync = false;
 		size_t nextYaw = 0, nextOverhead = 0, nextSeed = 0, nextStatus = 0;
 		int endTick = 0;
 		DWORD endSeed = 0;
@@ -228,10 +269,15 @@ namespace replay
 		return true;
 	}
 
+	// Replays\ in the game folder, or in the mod folder while a mod is active. Our file calls bypass the
+	// mod redirection of the CreateFileA hook, so the mod folder is chosen here.
 	std::string replayDir()
 	{
-		char* p = replacePath_orig("[ARMYTMP]\\replays");
-		return p ? std::string(p) : std::string();
+		namespace mm = darkomen::modmenu;
+		if (mm::darkomenPath.empty())
+			return std::string();
+		bool mod = !mm::modHookFailed && !mm::currentMod.empty();
+		return (mod ? mm::getCurrentModPath() : mm::darkomenPath) + "\\Replays";
 	}
 
 	std::string sanitize(const char* s)
@@ -318,9 +364,54 @@ namespace replay
 			flushTracks();
 	}
 
+	// Every used BattleUnit slot, both sides and furniture, in slot order
+	void collectUnits(std::vector<UnitState>& out)
+	{
+		out.clear();
+		BYTE* units = g_BattleUnits;
+		if (!units)
+			return;
+		for (int i = 0; i < g_BattleUnitCapacity; ++i)
+		{
+			const BYTE* u = units + i * battleUnitSize;
+			DWORD flags0 = *(const DWORD*)(u + 0xC0);
+			if (!(flags0 & 1))
+				continue;
+			UnitState st;
+			st.uid = (WORD)*(const DWORD*)(u + 0x24);
+			st.alignment = u[0x86];
+			st.alive = u[0x88];
+			st.posX = *(const int*)(u + 0xE0);
+			st.posY = *(const int*)(u + 0xE4);
+			st.facing = *(const WORD*)(u + 0xEA);
+			st.flags2 = *(const WORD*)(u + 0xC8);
+			st.flags0 = flags0;
+			st.flags1 = *(const DWORD*)(u + 0xC4);
+			st.curFunc = *(const short*)(u + 0x4A6);
+			st.ip = *(const short*)(u + 0x4A8);
+			st.retreatCounter = *(const short*)(u + 0x58C);
+			st.soldiersRemoved = *(const short*)(u + 0x580);
+			out.push_back(st);
+		}
+	}
+
+	// The unit records are written straight after the buffered tracks, so the file stays in tick order
+	void addUnitsTrack(int tick)
+	{
+		static std::vector<UnitState> units;
+		collectUnits(units);
+		addTrack(tick, TRACK_UNITS, (WORD)units.size(), (DWORD)(units.size() * sizeof(UnitState)));
+		flushTracks();
+		if (!units.empty())
+		{
+			DWORD written = 0;
+			WriteFile(recorder.file, &units[0], (DWORD)(units.size() * sizeof(UnitState)), &written, NULL);
+		}
+	}
+
 	bool beginRecording(const std::string& base, DWORD seed)
 	{
-		std::string path = base + ".rpx";
+		std::string path = base + ".plr";
 		recorder.file = createFile_orig(path.c_str(), GENERIC_WRITE, FILE_SHARE_READ, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
 		if (recorder.file == INVALID_HANDLE_VALUE)
 		{
@@ -330,17 +421,16 @@ namespace replay
 
 		SYSTEMTIME st;
 		GetLocalTime(&st);
-		RpxHeader h;
+		PlrHeader h;
 		memset(&h, 0, sizeof(h));
-		memcpy(h.magic, "DORP", 4);
-		h.version = 1;
-		h.headerSize = sizeof(RpxHeader);
+		memcpy(h.magic, "DOPR", 4);
+		h.version = plrVersion;
+		h.headerSize = sizeof(PlrHeader);
 		strncpy(h.battle, snapshot.battle.c_str(), sizeof(h.battle) - 1);
 		snprintf(h.date, sizeof(h.date), "%04d-%02d-%02d %02d:%02d:%02d", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
 		strncpy(h.mod, darkomen::modmenu::currentMod.c_str(), sizeof(h.mod) - 1);
 		h.backdrop = snapshot.backdrop;
 		h.seed = seed;
-		h.plhSeed = seed;
 		h.campaignSeedBefore = snapshot.campaignSeed;
 		memcpy(h.whmtgVars, snapshot.vars, sizeof(h.whmtgVars));
 		h.tutorialMode = snapshot.tutorialMode;
@@ -352,6 +442,9 @@ namespace replay
 		WriteFile(recorder.file, &snapshot.army[0], h.armyBytes, &written, NULL);
 
 		recorder.active = true;
+		recorder.merge = false;
+		recorder.base = base;
+		recorder.header = h;
 		recorder.buffer.clear();
 		recorder.lastYaw = -1;
 		recorder.lastOverhead = 0;
@@ -369,8 +462,70 @@ namespace replay
 		CloseHandle(recorder.file);
 		recorder.file = INVALID_HANDLE_VALUE;
 		recorder.active = false;
+		recorder.merge = true;
+		recorder.header.lastTick = recorder.lastTick;
+		recorder.header.finalSeed = g_BattleRandSeed;
 		snapshot.valid = false;
-		trace("Replay: recording closed, last tick %d, final seed %08X", recorder.lastTick, g_BattleRandSeed);
+		trace("Replay: tracks closed, last tick %d, final seed %08X", recorder.lastTick, g_BattleRandSeed);
+	}
+
+	// Appends the frame log to the .plr and deletes it. Only after MindNet_CloseServer, which writes the
+	// rest of the frame history and closes the log. Without a frame log the files stay as they are and the
+	// recording is listed as not finished.
+	void mergeRecording()
+	{
+		recorder.merge = false;
+		std::string plgPath = recorder.base + ".plg";
+		std::vector<BYTE> plg;
+		if (!readAll(plgPath, plg) || plg.empty())
+		{
+			trace("Replay: %s missing or empty, recording not finished", plgPath.c_str());
+			return;
+		}
+		std::string path = recorder.base + ".plr";
+		HANDLE h = createFile_orig(path.c_str(), GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+		if (h == INVALID_HANDLE_VALUE)
+		{
+			trace("Replay: cannot open %s to add the frame log", path.c_str());
+			return;
+		}
+		DWORD end = SetFilePointer(h, 0, NULL, FILE_END);
+		DWORD written = 0;
+		bool ok = end != INVALID_SET_FILE_POINTER && WriteFile(h, &plg[0], (DWORD)plg.size(), &written, NULL) && written == plg.size();
+		if (ok)
+		{
+			recorder.header.plgOffset = end;
+			recorder.header.plgSize = (DWORD)plg.size();
+			ok = SetFilePointer(h, 0, NULL, FILE_BEGIN) == 0 && WriteFile(h, &recorder.header, sizeof(PlrHeader), &written, NULL)
+				&& written == sizeof(PlrHeader);
+		}
+		if (!ok)
+		{
+			// Cut off a partly written frame log, the .plg stays
+			SetFilePointer(h, end, NULL, FILE_BEGIN);
+			SetEndOfFile(h);
+		}
+		CloseHandle(h);
+		if (ok)
+			deleteFile_orig(plgPath.c_str());
+		trace("Replay: %s %s", path.c_str(), ok ? "finished" : "not finished, frame log kept beside it");
+	}
+
+	// Same as NetLog_StartSinglePlayerLog without its .plh file. mode 1 writes the frame log, 2 reads it.
+	bool openLocalSession(int mode, const char* plgPath)
+	{
+		if (!MindNet_OpenLocalSession("Single Player"))
+			return false;
+		if (!MindNet_OpenServer(mode, plgPath) || !MindNet_CreateClient("Single Player"))
+		{
+			MindNet_CloseSession();
+			return false;
+		}
+		g_NetOffline = 0;
+		g_NetInLobby = 0;
+		g_NetBattleRunning = 1;
+		g_NetCurrentTick = noTick; // the first client tick is not skipped as a repeated tick
+		return true;
 	}
 
 	int openReplaySession();
@@ -406,25 +561,21 @@ namespace replay
 		std::string dir = replayDir();
 		std::string base = dir + "\\" + stamp + sanitize(snapshot.battle.c_str());
 		std::string plgPath = base + ".plg";
-		std::string plhPath = base + ".plh";
 
-		// NetLog_StartSinglePlayerLog copies both paths into 0x100-byte buffers without a length check
-		if (dir.empty() || plgPath.size() >= 0x100 || plhPath.size() >= 0x100
+		if (dir.empty() || plgPath.size() >= MAX_PATH
 			|| (!CreateDirectoryA(dir.c_str(), NULL) && GetLastError() != ERROR_ALREADY_EXISTS))
 		{
-			trace("Replay: replays folder unusable (%s), battle not recorded", dir.c_str());
+			trace("Replay: Replays folder unusable (%s), battle not recorded", dir.c_str());
 			return 0;
 		}
-		int r = NetLog_StartSinglePlayerLog((char*)plgPath.c_str(), (char*)plhPath.c_str(), name);
-		if (!r)
+		if (!openLocalSession(1, plgPath.c_str()))
 		{
-			trace("Replay: NetLog_StartSinglePlayerLog failed");
+			trace("Replay: cannot open the local session, battle not recorded");
 			return 0;
 		}
 		recorder.session = true;
-		g_NetCurrentTick = noTick; // the first client tick is not skipped as a repeated tick
 		beginRecording(base, seedA);
-		return r;
+		return 1;
 	}
 
 	// Net_OnHistoryFull (Mind callback 16) resets the frames and the log when fewer than 2 players are in
@@ -445,6 +596,8 @@ namespace replay
 		player.overhead.clear();
 		player.seed.clear();
 		player.status.clear();
+		player.units.clear();
+		player.unitStates.clear();
 		player.endTick = 0;
 		player.endSeed = 0;
 		for (size_t off = 0; off + sizeof(TrackRec) <= n; off += sizeof(TrackRec))
@@ -465,13 +618,26 @@ namespace replay
 				case TRACK_STATUS:
 					player.status.push_back(r);
 					break;
+				case TRACK_UNITS:
+				{
+					size_t bytes = (size_t)r.value * sizeof(UnitState);
+					if (r.data != bytes || off + sizeof(TrackRec) + bytes > n)
+						return; // truncated file: the rest cannot be parsed
+					r.data = (DWORD)player.unitStates.size();
+					player.units.push_back(r);
+					player.unitStates.resize(player.unitStates.size() + r.value);
+					if (bytes)
+						memcpy(&player.unitStates[r.data], p + off + sizeof(TrackRec), bytes);
+					off += bytes;
+					break;
+				}
 				case TRACK_END:
 					player.endTick = r.tick;
 					player.endSeed = r.data;
 					break;
 			}
 		}
-		player.nextYaw = player.nextOverhead = player.nextSeed = player.nextStatus = 0;
+		player.nextYaw = player.nextOverhead = player.nextSeed = player.nextStatus = player.nextUnits = 0;
 	}
 
 	// The last record with tick <= t, records are in tick order
@@ -524,29 +690,52 @@ namespace replay
 			return false;
 
 		std::vector<BYTE> data;
-		if (!readAll(rec.base + ".rpx", data) || data.size() < sizeof(RpxHeader))
+		if (!readAll(rec.base + ".plr", data) || data.size() < sizeof(PlrHeader))
 		{
-			trace("Replay: cannot read %s.rpx", rec.base.c_str());
+			trace("Replay: cannot read %s.plr", rec.base.c_str());
 			return false;
 		}
-		RpxHeader h;
+		PlrHeader h;
 		memcpy(&h, &data[0], sizeof(h));
-		if (memcmp(h.magic, "DORP", 4) != 0 || h.version != 1 || h.headerSize != sizeof(RpxHeader) || h.regimentCount > 64
-			|| h.armyBytes != armHeaderSize + h.regimentCount * armRegimentSize || data.size() < h.headerSize + h.armyBytes)
+		size_t trackOffset = h.headerSize + h.armyBytes;
+		size_t trackEnd = h.plgSize ? h.plgOffset : data.size();
+		if (memcmp(h.magic, "DOPR", 4) != 0 || h.version != plrVersion || h.headerSize != sizeof(PlrHeader) || h.regimentCount > 64
+			|| h.armyBytes != armHeaderSize + h.regimentCount * armRegimentSize || data.size() < trackOffset
+			|| trackEnd < trackOffset || (h.plgSize && (size_t)h.plgOffset + h.plgSize > data.size()))
 		{
-			trace("Replay: %s.rpx has a bad header", rec.base.c_str());
+			trace("Replay: %s.plr has a bad header", rec.base.c_str());
 			return false;
 		}
+
+		// The Mind server reads the frame log from a file of its own: a copy in the temp folder, or the
+		// .plg beside a recording that was not finished
 		std::string plg = rec.base + ".plg";
-		if (getFileAttributes_orig(plg.c_str()) == INVALID_FILE_ATTRIBUTES)
+		bool tempPlg = false;
+		if (h.plgSize)
 		{
-			trace("Replay: %s missing", plg.c_str());
+			char tempDir[MAX_PATH];
+			DWORD n = GetTempPathA(MAX_PATH, tempDir);
+			plg = std::string(tempDir, n < MAX_PATH ? n : 0) + "darkomen_replay.plg";
+			HANDLE f = createFile_orig(plg.c_str(), GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_TEMPORARY, NULL);
+			DWORD written = 0;
+			bool ok = f != INVALID_HANDLE_VALUE && WriteFile(f, &data[h.plgOffset], h.plgSize, &written, NULL) && written == h.plgSize;
+			if (f != INVALID_HANDLE_VALUE)
+				CloseHandle(f);
+			if (!ok)
+			{
+				trace("Replay: cannot write %s", plg.c_str());
+				return false;
+			}
+			tempPlg = true;
+		}
+		else if (getFileAttributes_orig(plg.c_str()) == INVALID_FILE_ATTRIBUTES)
+		{
+			trace("Replay: %s has no frame log", rec.base.c_str());
 			return false;
 		}
 
 		const BYTE* army = &data[h.headerSize];
-		size_t trackOffset = h.headerSize + h.armyBytes;
-		loadTracks(&data[0] + trackOffset, data.size() - trackOffset);
+		loadTracks(&data[0] + trackOffset, trackEnd - trackOffset);
 		h.battle[sizeof(h.battle) - 1] = '\0';
 		h.mod[sizeof(h.mod) - 1] = '\0';
 		if (darkomen::modmenu::currentMod != h.mod)
@@ -579,8 +768,10 @@ namespace replay
 
 		player.header = h;
 		player.plgPath = plg;
+		player.tempPlg = tempPlg;
 		player.battle = battleName;
 		player.desync = false;
+		player.unitDesync = false;
 		player.desyncTick = 0;
 		player.endShown = false;
 		player.session = false;
@@ -600,24 +791,13 @@ namespace replay
 		return true;
 	}
 
-	// NetLog_StartSinglePlayerLog with MindNet_OpenServer mode 2 (read the .plg) instead of mode 1
 	int openReplaySession()
 	{
-		if (!MindNet_OpenLocalSession("Single Player"))
+		if (!openLocalSession(2, player.plgPath.c_str()))
 		{
-			message("REPLAY FAILED: NO LOCAL SESSION");
-			return 0;
-		}
-		if (!MindNet_OpenServer(2, player.plgPath.c_str()) || !MindNet_CreateClient("Single Player"))
-		{
-			MindNet_CloseSession();
 			message("REPLAY FAILED: CANNOT OPEN THE FRAME LOG");
 			return 0;
 		}
-		g_NetOffline = 0;
-		g_NetInLobby = 0;
-		g_NetBattleRunning = 1;
-		g_NetCurrentTick = noTick;
 		player.session = true;
 		player.speed = 1;
 		player.prevMs = 0;
@@ -676,6 +856,9 @@ namespace replay
 		Sound_StopAllVoices();
 		Scene3D_CloseIfOpen();
 		Net_CloseSession();
+		if (player.tempPlg)
+			deleteFile_orig(player.plgPath.c_str());
+		player.tempPlg = false;
 		restoreCampaign();
 		g_SceneQuit = 0;
 		g_StartBattleRequest = 0;
@@ -731,6 +914,64 @@ namespace replay
 		}
 	}
 
+	// Bits that follow the camera or the HUD and differ between recording and replay without a desync:
+	// flags0 SOLDIERS_DRAWN 0x40000 and SHOW_WAYPOINTS 0x2000000, flags1 HUD_DIRTY 0x400 and
+	// FRUSTUM_PER_SOLDIER 0x100000
+	const DWORD flags0ViewBits = 0x40000 | 0x2000000;
+	const DWORD flags1ViewBits = 0x400 | 0x100000;
+
+	const char* unitStateDiff(const UnitState& a, const UnitState& b)
+	{
+		if (a.alignment != b.alignment) return "SIDE";
+		if (a.alive != b.alive) return "MODELS";
+		if (a.soldiersRemoved != b.soldiersRemoved) return "LOSSES";
+		if (a.posX != b.posX || a.posY != b.posY) return "POSITION";
+		if (a.facing != b.facing) return "FACING";
+		if ((a.flags0 ^ b.flags0) & ~flags0ViewBits) return "FLAGS0";
+		if ((a.flags1 ^ b.flags1) & ~flags1ViewBits) return "FLAGS1";
+		if (a.flags2 != b.flags2) return "MOVE STATE";
+		if (a.curFunc != b.curFunc || a.ip != b.ip) return "CTL";
+		if (a.retreatCounter != b.retreatCounter) return "RETREAT";
+		return nullptr;
+	}
+
+	// Compares the regiments with the TRACK_UNITS record of this tick and reports the first difference
+	void compareUnits(int tick)
+	{
+		const TrackRec* r = lastAtOrBefore(player.units, player.nextUnits, tick);
+		if (!r || r->tick != tick)
+			return;
+		static std::vector<UnitState> now;
+		collectUnits(now);
+		const UnitState* rec = r->value ? &player.unitStates[r->data] : nullptr;
+		char text[96];
+		text[0] = '\0';
+		size_t n = std::min(now.size(), (size_t)r->value);
+		for (size_t i = 0; i < n && !text[0]; ++i)
+		{
+			const char* field = now[i].uid != rec[i].uid ? "SLOT" : unitStateDiff(now[i], rec[i]);
+			if (field)
+			{
+				snprintf(text, sizeof(text), "REPLAY DESYNC AT TICK %d: %s REGIMENT %u %s", tick,
+					(rec[i].alignment & 0x80) ? "SIDE 80" : "SIDE 00", rec[i].uid, field);
+				trace("Replay: unit %u at tick %d: recorded pos %d,%d facing %u models %u flags %08X/%08X/%04X ctl %d:%d, now pos %d,%d facing %u models %u flags %08X/%08X/%04X ctl %d:%d",
+					rec[i].uid, tick, rec[i].posX >> 16, rec[i].posY >> 16, rec[i].facing, rec[i].alive, rec[i].flags0, rec[i].flags1, rec[i].flags2, rec[i].curFunc, rec[i].ip,
+					now[i].posX >> 16, now[i].posY >> 16, now[i].facing, now[i].alive, now[i].flags0, now[i].flags1, now[i].flags2, now[i].curFunc, now[i].ip);
+			}
+		}
+		if (!text[0] && now.size() != r->value)
+			snprintf(text, sizeof(text), "REPLAY DESYNC AT TICK %d: %u REGIMENTS, RECORDED %u", tick, (unsigned)now.size(), (unsigned)r->value);
+		if (!text[0])
+			return;
+		player.unitDesync = true;
+		if (!player.desync)
+		{
+			player.desync = true;
+			player.desyncTick = tick;
+		}
+		message(text);
+	}
+
 	// Per-tick hooks in Battle_ProcessCommands
 
 	// The camera yaw is the only camera input of the simulation (Undead Chariot formation)
@@ -741,6 +982,8 @@ namespace replay
 		if (recorder.active)
 		{
 			addTrack(tick, TRACK_SEED, 0, g_BattleRandSeed);
+			if (tick >= 0 && tick % unitStateInterval == 0)
+				addUnitsTrack(tick);
 			if (yaw != recorder.lastYaw)
 			{
 				addTrack(tick, TRACK_YAW, (WORD)yaw, 0);
@@ -759,6 +1002,8 @@ namespace replay
 				message(text);
 				trace("Replay: RNG state %08X, recorded %08X", g_BattleRandSeed, s->data);
 			}
+			if (!player.unitDesync)
+				compareUnits(tick);
 			const TrackRec* y = lastAtOrBefore(player.yaw, player.nextYaw, tick);
 			if (y)
 				yaw = y->value;
@@ -860,6 +1105,13 @@ namespace replay
 				Net_CloseSession();
 			recorder.session = false;
 		}
+		// Also after the net error screen, which closes the session itself
+		if (!g_MindSessionOpen)
+		{
+			recorder.session = false;
+			if (recorder.merge)
+				mergeRecording();
+		}
 		return r;
 	}
 
@@ -870,7 +1122,7 @@ namespace replay
 		if (dir.empty())
 			return out;
 		WIN32_FIND_DATAA fd;
-		HANDLE f = findFirstFile_orig((dir + "\\*.rpx").c_str(), &fd);
+		HANDLE f = findFirstFile_orig((dir + "\\*.plr").c_str(), &fd);
 		if (f == INVALID_HANDLE_VALUE)
 			return out;
 		do
@@ -882,24 +1134,22 @@ namespace replay
 			ri.fileName = name.substr(0, name.size() - 4);
 			ri.base = dir + "\\" + ri.fileName;
 			ri.lastTick = 0;
-			HANDLE h = openRead(ri.base + ".rpx");
+			HANDLE h = openRead(ri.base + ".plr");
 			if (h == INVALID_HANDLE_VALUE)
 				continue;
-			RpxHeader hd;
+			PlrHeader hd;
 			DWORD got = 0;
-			if (ReadFile(h, &hd, sizeof(hd), &got, NULL) && got == sizeof(hd) && memcmp(hd.magic, "DORP", 4) == 0)
+			if (ReadFile(h, &hd, sizeof(hd), &got, NULL) && got == sizeof(hd) && memcmp(hd.magic, "DOPR", 4) == 0 && hd.version == plrVersion)
 			{
-				TrackRec last;
-				if (SetFilePointer(h, -(LONG)sizeof(TrackRec), NULL, FILE_END) != INVALID_SET_FILE_POINTER
-					&& ReadFile(h, &last, sizeof(last), &got, NULL) && got == sizeof(last) && last.kind == TRACK_END)
-					ri.lastTick = (unsigned)(last.tick > 0 ? last.tick : 0);
+				if (hd.plgSize)
+					ri.lastTick = (unsigned)(hd.lastTick > 0 ? hd.lastTick : 0);
 				hd.battle[sizeof(hd.battle) - 1] = '\0';
 				hd.date[sizeof(hd.date) - 1] = '\0';
 				hd.mod[sizeof(hd.mod) - 1] = '\0';
 				ri.battle = hd.battle;
 				ri.date = hd.date;
 				ri.mod = hd.mod;
-				ri.hasPlg = getFileAttributes_orig((ri.base + ".plg").c_str()) != INVALID_FILE_ATTRIBUTES;
+				ri.hasPlg = hd.plgSize != 0 || getFileAttributes_orig((ri.base + ".plg").c_str()) != INVALID_FILE_ATTRIBUTES;
 				out.push_back(ri);
 			}
 			CloseHandle(h);
