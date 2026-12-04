@@ -318,6 +318,11 @@ namespace modmenu {
 
 	void* opbuttonSprite = nullptr;
 
+	// The game only shows tooltips while "Pop-up help" is on in the options.
+	// The settings screen turns them on while it is open and restores the option afterwards.
+	int* const g_TooltipsEnabled = (int*)0x526D8C;
+	int savedTooltipsEnabled = -1;
+
 	void syncSettingsRow(int row, bool on)
 	{
 		if (on)
@@ -365,6 +370,8 @@ namespace modmenu {
 			opbuttonSprite = openSpriteFile_orig("[BOOKS]\\opbutton.spr");
 		int* fontSmall = *(int**)0x526D84; // f_mensm.fnt
 		modMenuHandle = createScene_orig("[PICTURES]\\OPTMULTI.BMP", 0, 0);
+		savedTooltipsEnabled = *g_TooltipsEnabled;
+		*g_TooltipsEnabled = 1;
 		int height = getFontHeight_orig(font);
 		int heightSmall = getFontHeight_orig(fontSmall);
 
@@ -479,6 +486,11 @@ namespace modmenu {
 			freeScene_orig(modMenuHandle);
 			modMenuHandle = 0;
 			lastHover = -1;
+			if (savedTooltipsEnabled != -1)
+			{
+				*g_TooltipsEnabled = savedTooltipsEnabled;
+				savedTooltipsEnabled = -1;
+			}
 			int next = modMenuNext;
 			modMenuNext = SCREEN_HUB;
 
