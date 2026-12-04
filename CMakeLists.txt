@@ -29,6 +29,7 @@ set(DARKPATCH_SOURCES
 	src/skip_intro.cpp
 	src/active_pause.cpp
 	src/camera_wasd.cpp
+	src/skirmish.cpp
 	src/string_table.cpp
 	src/util.cpp
 	src/whmtg.cpp

@@ -1,0 +1,425 @@
+.func 0
+    ; =====================================================================================
+    ; SKIRMISH.CTL - generic computer opponent for the Mod Selector skirmish mode.
+    ; Every computer regiment starts here: the skirmish patch sets the param of the deploy nodes
+    ; 101-120 to 0 before the computer army is spawned.
+    ; Ext functions 0-7 are new, the std library F(100)-F(148) is copied unchanged from B104.txt.
+    ; Build: build_skirmish_ctl.py (assembles with Tooling/ctldis and writes src/skirmish_ctl.h).
+    ; =====================================================================================
+    ; --- ext 0: set-up and dispatch by unit class.
+    init_unit X(128)
+    clear_ctrl_flag CF(0x8000)
+    set_keep_distance 240, X(0)
+    set_event_handler F(5)  ; infantry / cavalry
+    test_unit_class Artillery
+    iftrue
+        set_event_handler F(103)  ; std artillery handler
+    endif
+    test_unit_class Wizard
+    iftrue
+        set_keep_distance 360, X(0)
+        set_event_handler F(7)
+    endif
+    test_unit_class Archer
+    iftrue
+        set_event_handler F(6)
+    endif
+    test_unit_class Monster  ; monster with a missile weapon: missile handler (as std F(100))
+    iftrue
+        test_missile_weapon No_Missile
+        iftrue
+            set_event_handler F(6)
+        endif
+    endif
+    set_callback 13, 30  ; AI query 13 every 31 ticks: threats (E(3)), item and spell use (E(66))
+    wait_for_deploy
+    save_ip
+    test_unit_class Artillery
+    iftrue
+        goto F(3)
+    endif
+    test_unit_class Wizard
+    iftrue
+        goto F(4)
+    endif
+    test_unit_class Archer
+    iftrue
+        goto F(2)
+    endif
+    test_unit_class Monster
+    iftrue
+        test_missile_weapon No_Missile
+        iftrue
+            goto F(2)
+        endif
+    endif
+    goto F(1)
+
+
+.func 1
+    ; --- ext 1: melee loop. While standing and not in melee, attack the nearest enemy (E(4) > F(127)).
+    reset_call_stack
+    save_ip
+    do
+        test_unit_flag1 UF1(0x200)  ; in melee
+        iffalse
+            test_unit_flag1 UF1(0x10)  ; stopped
+            iftrue
+                find_enemy_uflag_attrib E(4), UF1(0), Attrib(0)  ; nearest enemy, any distance
+            endif
+        endif
+        set_timer 20
+        wait_for_timer
+    always
+
+
+.func 2
+    ; --- ext 2: missile loop (as std F(148)). Shoot the highest threat within 82 % of the range that is
+    ; not in melee (E(58)), otherwise walk into range of the nearest enemy (E(72) > move_into_missile_range_pct 75).
+    reset_call_stack
+    save_ip
+    do
+        find_enemy_distance_uflag E(58), 82, UF1(0x200)
+        iffalse
+            test_unit_flag1 UF1(0x10)  ; stopped
+            iftrue
+                find_enemy_uflag_attrib E(72), UF1(0x200), Attrib(0)
+            endif
+        endif
+        set_timer 20
+        wait_for_timer
+    always
+
+
+.func 3
+    ; --- ext 3: artillery loop. Shoot whatever is in range, never move.
+    reset_call_stack
+    save_ip
+    do
+        find_enemy_distance_uflag E(58), 100, UF1(0x200)
+        set_timer 20
+        wait_for_timer
+    always
+
+
+.func 4
+    ; --- ext 4: wizard loop (as the B3_09 casters). Every 30 ticks the nearest enemy gets E(75):
+    ; the handler casts an attack spell on it, or walks into spell range (E(76) > F(145)).
+    reset_call_stack
+    save_ip
+    do
+        set_timer 30
+        wait_for_timer
+        find_enemy_uflag_attrib E(75), UF1(0), Attrib(0)
+    always
+
+
+.func 5
+    ; --- ext 5: infantry / cavalry event handler (B104 F(13) without the mission alerts).
+    clear_ctrl_flag CF(0x8)
+    do
+        get_event
+            ; E(19): ally attacks its target (AI query 8 relays it to me as E(4))
+            on_event E(19)
+                ai_query 8, E(4)
+                end_event Filter
+            ; E(20): ally attacks its target (AI query 8)
+            on_event E(20)
+                ai_query 8, E(4)
+                end_event Filter
+            ; E(21): ally's threat (AI query 9)
+            on_event E(21)
+                ai_query 9, E(4)
+                end_event Filter
+            ; E(5): someone targets me (AI query 4/5): remember as threat
+            on_event E(5)
+                ai_query 5, No_Event
+                iftrue
+                    send_event_to_stored_unit E(21)
+                endif
+                end_event Filter
+            ; E(3): threat too strong / better target (AI query 12/13): retarget, attack
+            on_event E(3)
+                retarget_to_threat
+                set_return_func_iftrue F(128)
+                end_event Filter
+            ; E(85): threat to evade
+            on_event E(85)
+                set_point_away_from_threat
+                iftrue
+                    set_unit_flag2 UF2(0x10)
+                    move_to_target
+                    set_return_func_iftrue F(139)
+                endif
+                end_event Filter
+            ; E(4): enemy found / attack order
+            on_event E(4)
+                test_can_fight_and_sender_does_not_retreat
+                set_return_func_iftrue F(127)
+                end_event Filter
+            ; E(27): my target disengaged
+            on_event E(27)
+                send_event_to_self E(25)
+                end_event Filter
+            ; E(71): item nearby: collect it
+            on_event E(71)
+                event_test_any_friend_collects_this_item
+                iffalse
+                    event_test_distance_and_collect_this_item 240
+                    set_return_func_iftrue F(137)
+                endif
+                end_event Filter
+            ; E(69): item collected (broadcast to all)
+            on_event E(69)
+                event_test_unit_collects_this_item
+                iftrue
+                    test_event_from_enemy
+                    iftrue
+                        test_can_fight_and_sender_does_not_retreat
+                        set_return_func_with_restart_iftrue F(127)
+                    else
+                        set_return_func F(134)
+                    endif
+                endif
+                end_event Filter
+            ; E(70): I collected an item
+            on_event E(70)
+                set_return_func F(134)
+                end_event Filter
+            call F(122)
+            @Filter
+        test_more_events
+    while
+    return_from_event_handler
+
+
+.func 6
+    ; --- ext 6: missile event handler (B104 F(14) without the mission relocation and alerts).
+    clear_ctrl_flag CF(0x8)
+    do
+        get_event
+            ; E(19): ally attacks its target (AI query 8, relayed as a fire order)
+            on_event E(19)
+                ai_query 8, E(58)
+                end_event Filter
+            ; E(20): ally attacks its target (AI query 8)
+            on_event E(20)
+                ai_query 8, E(58)
+                end_event Filter
+            ; E(21): ally's threat (AI query 9)
+            on_event E(21)
+                ai_query 9, E(58)
+                end_event Filter
+            ; E(5): someone targets me (AI query 4/5): remember as threat
+            on_event E(5)
+                ai_query 5, No_Event
+                iftrue
+                    send_event_to_stored_unit E(21)
+                endif
+                end_event Filter
+            ; E(3): threat too strong / better target (AI query 12/13): retarget, shoot
+            on_event E(3)
+                retarget_to_threat
+                iftrue
+                    clear_unit_flag2 UF2(0x10)
+                    set_return_func_with_restart F(110)
+                endif
+                end_event Filter
+            ; E(85): threat to evade
+            on_event E(85)
+                set_point_away_from_threat
+                iftrue
+                    set_unit_flag2 UF2(0x10)
+                    move_to_target
+                    set_return_func_iftrue F(139)
+                endif
+                end_event Filter
+            ; E(4): enemy found / attack order
+            on_event E(4)
+                test_can_fight_and_sender_does_not_retreat
+                set_return_func_iftrue F(127)
+                end_event Filter
+            ; E(27): my target disengaged
+            on_event E(27)
+                send_event_to_self E(25)
+                end_event Filter
+            ; E(71): item nearby: collect it
+            on_event E(71)
+                event_test_any_friend_collects_this_item
+                iffalse
+                    event_test_distance_and_collect_this_item 240
+                    set_return_func_iftrue F(137)
+                endif
+                end_event Filter
+            ; E(69): item collected (broadcast to all)
+            on_event E(69)
+                event_test_unit_collects_this_item
+                iftrue
+                    test_event_from_enemy
+                    iftrue
+                        test_unit_can_fight
+                        clear_unit_flag1 UF1(0x4000000)
+                        test_unit_flag2 UF2(0x10)
+                        iftrue
+                            test_target_visible
+                            iftrue
+                                set_return_func_with_restart F(109)
+                            else
+                                set_return_func_with_restart F(108)
+                            endif
+                        else
+                            set_return_func_with_restart F(111)
+                        endif
+                    else
+                        set_return_func F(134)
+                    endif
+                endif
+                end_event Filter
+            ; E(70): I collected an item
+            on_event E(70)
+                set_return_func F(134)
+                end_event Filter
+            ; E(72): nearest enemy out of range: walk into range
+            on_event E(72)
+                test_unit_can_fight
+                clear_unit_flag1 UF1(0x4000000)
+                move_into_missile_range_pct 75
+                end_event Filter
+            ; E(58): fire order
+            on_event E(58)
+                test_unit_can_fight
+                clear_unit_flag1 UF1(0x4000000)
+                test_unit_flag2 UF2(0x10)
+                iftrue
+                    test_target_visible
+                    iftrue
+                        set_return_func_with_restart F(109)
+                    else
+                        set_return_func_with_restart F(108)
+                    endif
+                else
+                    set_return_func_with_restart F(111)
+                endif
+                end_event Filter
+            call F(125)
+            @Filter
+        test_more_events
+    while
+    return_from_event_handler
+
+
+.func 7
+    ; --- ext 7: wizard event handler (B3_09 F(25) without the relays to the second caster):
+    ; std wizard spell AI F(142)-F(147).
+    clear_ctrl_flag CF(0x8)
+    do
+        get_event
+            call F(146)
+            ; E(10): melee contact
+            on_event E(10)
+                call F(142)
+                end_event Propagate
+            ; E(61): hit by a missile
+            on_event E(61)
+                call F(147)
+                end_event Propagate
+            ; E(19): ally attacks its target (AI query 8)
+            on_event E(19)
+                ai_query 8, E(75)
+                end_event Filter
+            ; E(20): ally attacks its target (AI query 8)
+            on_event E(20)
+                ai_query 8, E(75)
+                end_event Filter
+            ; E(21): ally's threat (AI query 9)
+            on_event E(21)
+                ai_query 9, E(75)
+                end_event Filter
+            ; E(5): someone targets me (AI query 4/5): remember as threat
+            on_event E(5)
+                ai_query 5, No_Event
+                iftrue
+                    send_event_to_stored_unit E(21)
+                endif
+                end_event Filter
+            ; E(3): threat too strong: offensive spell from cover, else defensive spell
+            on_event E(3)
+                test_unit_can_fight_2
+                iftrue
+                    call F(142)
+                    iffalse
+                        call F(143)
+                    endif
+                endif
+                end_event Filter
+            ; E(85): threat to evade
+            on_event E(85)
+                set_point_away_from_threat
+                iftrue
+                    set_unit_flag2 UF2(0x10)
+                    move_to_target
+                    set_return_func_iftrue F(139)
+                endif
+                end_event Filter
+            ; E(75): enemy found by the wizard loop: cast an attack spell on it
+            on_event E(75)
+                test_unit_can_fight_2
+                iftrue
+                    cast_spell_on_other E(-76), MF(0x80), 3
+                endif
+                end_event Filter
+            ; E(76): out of spell range: walk into range
+            on_event E(76)
+                call F(145)
+                end_event Propagate
+            ; E(26): melee contact
+            on_event E(26)
+                test_unit_can_fight_2
+                iftrue
+                    call F(144)
+                endif
+                end_event Filter
+            ; E(27): my target disengaged
+            on_event E(27)
+                call F(144)
+                end_event Filter
+            ; E(4): enemy found / attack order
+            on_event E(4)
+                test_busy_casting X(0), X(0)
+                iffalse
+                    test_can_fight_and_sender_does_not_retreat
+                    set_return_func_with_restart_iftrue F(127)
+                endif
+                end_event Filter
+            ; E(71): item nearby: collect it
+            on_event E(71)
+                event_test_any_friend_collects_this_item
+                iffalse
+                    event_test_distance_and_collect_this_item 240
+                    set_return_func_iftrue F(137)
+                endif
+                end_event Filter
+            ; E(69): item collected (broadcast to all)
+            on_event E(69)
+                event_test_unit_collects_this_item
+                iftrue
+                    test_event_from_enemy
+                    iftrue
+                        test_unit_can_fight_2
+                        call F(144)
+                    else
+                        set_return_func F(134)
+                    endif
+                endif
+                end_event Filter
+            ; E(70): I collected an item
+            on_event E(70)
+                set_return_func F(134)
+                end_event Filter
+            call F(124)
+            @Filter
+        test_more_events
+    while
+    return_from_event_handler
+
+

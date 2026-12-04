@@ -1,0 +1,2013 @@
+.func 100
+    ; --- std 100: player regiments. No own AI: installs the class-specific event handler and
+    ; idles; the player's orders arrive through process_orders (engine) as events.
+    init_unit X(0)
+    set_ctrl_flag CF(0x1 | 0x8000)  ; CF 0x1 | 0x8000 (A: script option bits)
+    set_keep_distance 240, X(0)
+    set_event_handler F(102)  ; default: infantry / cavalry handler
+    test_unit_class Artillery  ; artillery > F(103)
+    iftrue
+        set_event_handler F(103)
+    endif
+    test_unit_class Wizard  ; wizard > F(104)
+    iftrue
+        set_event_handler F(104)
+    endif
+    test_unit_class Archer  ; archers > F(105)
+    iftrue
+        set_event_handler F(105)
+    endif
+    test_unit_class Monster  ; monster: with missile > F(105), else F(102)
+    iftrue
+        test_missile_weapon No_Missile
+        iftrue
+            set_event_handler F(105)
+        else
+            set_event_handler F(102)
+        endif
+    endif
+    set_callback 10, 30  ; periodic AI query 10 every 31 ticks: sighting scan (E(28)/E(29)); fanatic part never applies to these units (V)
+    wait_for_deploy
+    save_ip
+    ; idle loop
+    do
+        set_timer 100
+        wait_for_timer
+        sleep
+    always
+
+
+.func 101
+    ; --- std 101: regiments created by magic (V: Magic_UpdateEffects). Pause, voice 80, then
+    ; attack the target if there is one (F(106)).
+    init_unit X(0)
+    set_ctrl_flag CF(0x1 | 0x8000)
+    set_keep_distance 240, X(0)
+    set_event_handler F(102)
+    set_callback 10, 30
+    save_ip
+    set_timer 75
+    wait_for_timer
+    play_self Voice(80)  ; S_U011 "I can hear it again! [transcript unreliable]"
+    sleep
+    save_ip
+    test_target_flag1 UF1(0x1)  ; target exists with UF1 0x1 (A: alive)
+    iftrue
+        goto F(106)
+    endif
+    save_ip
+    do
+        set_timer 100
+        wait_for_timer
+        sleep
+    always
+
+
+.func 102
+    ; --- default event handler (infantry, cavalry, ...)
+    clear_ctrl_flag CF(0x8)
+    do
+        get_event
+            ; E(19): ignored (player units do not join allies' attacks by themselves)
+            on_event E(19)
+                end_event Filter
+            ; E(51): only sets the truth flag (objective G active); no effect
+            on_event E(51)
+                test_objective_active Objective_G
+                end_event Filter
+            ; E(3): only if AI-controlled (UF1 0x8000000, A) > retarget and attack F(128)
+            on_event E(3)
+                test_unit_flag1 UF1(0x8000000)
+                iftrue
+                    retarget_to_threat
+                    set_return_func_iftrue F(128)
+                endif
+                end_event Filter
+            ; E(26): melee contact from my target > E(4)
+            on_event E(26)
+                send_event_to_self_if_event_from_target E(4)
+                end_event Filter
+            ; E(9): my target stopped its charge > E(4)
+            on_event E(9)
+                send_event_to_self_if_event_from_target E(4)
+                end_event Filter
+            ; E(4): attack F(106) if able to fight; drop all other queued events
+            on_event E(4)
+                test_can_fight_and_sender_does_not_retreat
+                set_return_func_with_restart_iftrue F(106)
+                clear_event_queue
+                end_event Filter
+            ; E(27): target disengaged > target lost (E25)
+            on_event E(27)
+                send_event_to_self E(25)
+                end_event Filter
+            ; E(6): charge order (order 0x11, V) > F(107)
+            on_event E(6)
+                set_return_func F(107)
+                end_event Filter
+            call F(122)  ; generic cases: fear, charges, F(121)
+            @Filter
+        test_more_events
+    while
+    return_from_event_handler
+
+
+.func 103
+    ; --- artillery event handler
+    clear_ctrl_flag CF(0x8)
+    do
+        get_event
+            ; E(19): ignored
+            on_event E(19)
+                end_event Filter
+            ; E(3): better target > retarget and shoot F(110)
+            on_event E(3)
+                retarget_to_threat
+                iftrue
+                    clear_unit_flag2 UF2(0x10)
+                    set_return_func_with_restart F(110)
+                endif
+                end_event Filter
+            ; E(4): ignored (artillery does not charge)
+            on_event E(4)
+                end_event Filter
+            ; E(27): target disengaged > target lost
+            on_event E(27)
+                send_event_to_self E(25)
+                end_event Filter
+            ; E(6): ignored (no charge order)
+            on_event E(6)
+                end_event Filter
+            ; E(23): gun lost > the crew becomes infantry with the default handler
+            on_event E(23)
+                clear_unit_flag2 UF2(0x1)
+                set_unit_class Infantry
+                set_event_handler F(102)
+                test_unit_flag1 UF1(Retreat)
+                iffalse
+                    restore_formation
+                endif
+                restore_ip
+                end_event Filter
+            call F(123)  ; artillery cases
+            @Filter
+        test_more_events
+    while
+    return_from_event_handler
+
+
+.func 104
+    ; --- wizard event handler (most reactions are skipped while casting)
+    clear_ctrl_flag CF(0x8)
+    do
+        get_event
+            ; E(19): ignored
+            on_event E(19)
+                end_event Filter
+            ; E(3): retarget unless casting
+            on_event E(3)
+                test_busy_casting X(0), X(0)
+                iffalse
+                    retarget_to_threat
+                endif
+                end_event Filter
+            ; E(4): attack F(106) unless casting
+            on_event E(4)
+                test_busy_casting X(0), X(0)
+                iffalse
+                    test_can_fight_and_sender_does_not_retreat
+                    set_return_func_with_restart_iftrue F(106)
+                    clear_event_queue
+                endif
+                end_event Filter
+            ; E(27): target disengaged > target lost
+            on_event E(27)
+                send_event_to_self E(25)
+                end_event Filter
+            ; E(6): charge order (V) unless casting
+            on_event E(6)
+                test_busy_casting X(0), X(0)
+                iffalse
+                    set_return_func F(107)
+                endif
+                end_event Filter
+            call F(124)  ; wizard cases
+            @Filter
+        test_more_events
+    while
+    return_from_event_handler
+
+
+.func 105
+    ; --- missile troop event handler (archers, missile monsters)
+    clear_ctrl_flag CF(0x8)
+    do
+        get_event
+            ; E(19): ignored
+            on_event E(19)
+                end_event Filter
+            ; E(3): better target > retarget and shoot F(110)
+            on_event E(3)
+                retarget_to_threat
+                iftrue
+                    clear_unit_flag2 UF2(0x10)
+                    set_return_func_with_restart F(110)
+                endif
+                end_event Filter
+            ; E(4): attack F(106)
+            on_event E(4)
+                test_can_fight_and_sender_does_not_retreat
+                set_return_func_with_restart_iftrue F(106)
+                clear_event_queue
+                end_event Filter
+            ; E(27): target disengaged > target lost
+            on_event E(27)
+                send_event_to_self E(25)
+                end_event Filter
+            ; E(6): charge order (order 0x11, V) > F(107)
+            on_event E(6)
+                set_return_func F(107)
+                end_event Filter
+            call F(125)  ; missile troop cases
+            @Filter
+        test_more_events
+    while
+    return_from_event_handler
+
+
+.func 106
+    ; --- attack: approach the target and charge (F(129)) once in charge range; give up when
+    ; the movement ends without reaching it (UF1 0x10)
+    reset_call_stack
+    ai_query 4, No_Event  ; tell the target 'you are attacked' (E5)
+    wait_unit_flag1_clear UF1(0x8 | 0x4000)  ; wait until formed up and UF1 0x4000 clear
+    play_self Voice(1)  ; (random)/(random)/(random)
+    move_to_target
+    sleep
+    form_block  ; ranks := ~sqrt(0.75 n), a shallow block (V: CTL_OP_4F_form_block)
+    do
+        for 2
+            set_timer 10
+            test_target_in_charge_range  ; in charge range > charge
+            goto_iftrue F(129)
+            wait_for_timer
+            test_unit_flag1 UF1(0x10)
+            iftrue
+                restore_ip
+            endif
+        next
+        close_in_on_target  ; short direct move toward the target
+    always
+
+
+.func 107
+    ; --- charge (charge order): charge, voice 2, start the regiment sound; when done > hold
+    reset_call_stack
+    charge
+    play_self Voice(2)  ; A_CHARGE/U_CHRG/G_CHARGE "CHARGE!"
+    ai_query 19, No_Event  ; start the looping regiment sound
+    do
+        sleep
+        update_sound_position 0  ; keep the sound at the regiment
+        test_unit_flag1 UF1(0x10)
+    whilenot
+    goto F(134)
+
+
+.func 108
+    ; --- shoot, target not visible: get into the firing arc (turn on the spot if needed), minimum ranks,
+    ; fire with F(113) while UF2 Shooting stays set
+    reset_call_stack
+    stop_movement
+    set_unit_flag2 UF2(Shooting | 0x10)
+    test_target_in_firing_arc X(0)  ; facing the target?
+    iffalse
+        face_target 0  ; else turn on the spot to face it (Unit_TurnToFacePoint)
+        iffalse
+            play_self Voice(14)  ; cannot get into position A_PROTES/U_OBJECT/G_GETLST "I protest, my lord!"
+            stop_movement
+            restore_ip
+        endif
+    endif
+    form_min_ranks  ; minimum allowed ranks (~0.75 sqrt n, e.g. 3 for 20 men) (V: CTL_OP_CA_form_min_ranks)
+    play_self Voice(35)  ; A_AYESIR/U_YES1/G_YEAH "Aye, sir!"
+    set_unit_flag2 UF2(Shooting | 0x10)
+    do
+        sleep
+        test_ready_to_fire X(0)  ; loaded?
+        iftrue
+            call F(113)
+        else
+            set_timer 10
+            wait_for_timer
+        endif
+        test_unit_flag2 UF2(Shooting)  ; still in Shooting mode?
+    while
+    stop_movement
+    restore_ip
+
+
+.func 109
+    ; --- shoot, target visible: as F(108) but fires with F(112)
+    reset_call_stack
+    stop_movement
+    set_unit_flag2 UF2(Shooting | 0x10)
+    test_target_in_firing_arc X(0)
+    iffalse
+        face_target 0
+        iffalse
+            play_self Voice(14)  ; A_PROTES/U_OBJECT/G_GETLST "I protest, my lord!"
+            stop_movement
+            restore_ip
+        endif
+    endif
+    form_min_ranks
+    play_self Voice(35)  ; A_AYESIR/U_YES1/G_YEAH "Aye, sir!"
+    set_unit_flag2 UF2(Shooting | 0x10)
+    do
+        sleep
+        test_ready_to_fire X(0)
+        iftrue
+            call F(112)
+        else
+            set_timer 10
+            wait_for_timer
+        endif
+        test_unit_flag2 UF2(Shooting)
+    while
+    stop_movement
+    restore_ip
+
+
+.func 110
+    ; --- general shooting AI (missile handler, artillery): checks visibility / arc / range
+    ; (voices 23 = cannot, 35 = ready), then fires through F(115) while UF2 Shooting is set
+    reset_call_stack
+    stop_movement
+    set_x_i 0  ; X = 'problem voice played'
+    test_target_visible
+    iffalse
+        test_has_arcing_missile  ; not visible: arcing missiles can still fire
+        iffalse
+            play_self Voice(23)  ; A_TGREC/U_AIM/G_TGGOT "Target received!"
+            add_x_i 1
+        endif
+    endif
+    iftrue
+        test_can_fire_at_target X(0)  ; in arc and in range?
+        iffalse
+            test_target_in_firing_arc X(0)
+            iffalse
+                face_target 0
+            endif
+            test_target_in_missile_range ; NOTE: the game consumes the next token as this op's unused argument, so the next op is NOT executed here (it still counts for if/else nesting when an outer block is skipped) | (shipped data bug: the iffalse below is never executed, so voice 23 and X+1 always happen here)
+            iffalse
+                play_self Voice(23)  ; A_TGREC/U_AIM/G_TGGOT "Target received!"
+                add_x_i 1
+            endif
+        else
+            test_ready_to_fire X(0)  ; visible and can fire: just not loaded?
+            iffalse
+                play_self Voice(23)  ; A_TGREC/U_AIM/G_TGGOT "Target received!"
+            endif
+        endif
+    endif
+    form_min_ranks
+    iftrue
+        play_self Voice(35)  ; A_AYESIR/U_YES1/G_YEAH "Aye, sir!"
+    endif
+    set_unit_flag2 UF2(Shooting)
+    do
+        sleep
+        test_ready_to_fire X(0)
+        iftrue
+            call F(115)
+        else
+            set_timer 10
+            wait_for_timer
+        endif
+        test_unit_flag2 UF2(Shooting)
+    while
+    stop_movement
+    restore_ip
+
+
+.func 111
+    ; --- single volley: wait until loaded, fire once via F(115), wait 25 ticks, resume
+    reset_call_stack
+    stop_movement
+    set_x_i 1
+    test_can_fire_at_target X(0)
+    iffalse
+        test_target_in_firing_arc X(0)
+        iffalse
+            face_target 0
+        endif
+    endif
+    form_min_ranks
+    do
+        sleep
+        test_ready_to_fire X(0)
+    whilenot
+    call F(115)
+    set_timer 25
+    wait_for_timer
+    restore_ip
+
+
+.func 112
+    ; --- fire animation, direct shot: reload; archers anim 7/34 (crossbow 1, bow 2), others
+    ; leader anim; the missile itself is fired by F(114) on the animation event (A)
+    reload
+    count_target_stationary  ; aim bonus for a stationary target (A)
+    test_unit_class Archer
+    iftrue
+        test_missile_weapon Crossbow
+        iftrue
+            set_anim 7, 34, 1
+        else
+            set_anim 7, 34, 2
+        endif
+    else
+        set_leader_anim 7, 34
+    endif
+    return
+
+
+.func 113
+    ; --- fire animation, indirect shot (anim param 59)
+    reload
+    test_unit_class Archer
+    iftrue
+        test_missile_weapon Crossbow
+        iftrue
+            set_anim 7, 59, 1
+        else
+            set_anim 7, 59, 2
+        endif
+    else
+        set_leader_anim 7, 59
+    endif
+    return
+
+
+.func 114
+    ; --- E(34)/E(59) (V: anim op 26 at the release frame): fire the missile; artillery whose
+    ; gun is intact re-forms the crew 10 ticks after a crew member's shot
+    fire_missile  ; shooter = leader or the soldier named in the event (V)
+    test_event_source_eq_i -1  ; not from the leader?
+    iffalse
+        test_unit_class Artillery
+        iftrue
+            test_leader_dead
+            iffalse
+                set_timer 10
+                wait_for_timer
+                restore_formation
+            endif
+        endif
+    endif
+    return
+
+
+.func 115
+    ; --- one firing decision: visible and in range > F(112); not visible but arcing missile >
+    ; F(113); else turn to face it and wait. X register = 'first-shot voice played'
+    test_target_visible
+    iftrue
+        test_can_fire_at_target X(0)
+        iftrue
+            test_x_eq_0
+            iftrue
+                play_self Voice(10)  ; 'fire!' once per engagement A_OPFIRE/U_FIRE/G_FIRE "OPEN FIRE!"
+                set_x_i 1
+            endif
+            call F(112)
+        else
+            test_target_in_firing_arc X(0)
+            iffalse
+                face_target 0
+                set_unit_flag2 UF2(Shooting)
+            endif
+            set_timer 30
+            wait_for_timer
+        endif
+    else
+        test_can_fire_at_target X(0)
+        iftrue
+            test_has_arcing_missile
+            iftrue
+                test_x_eq_0
+                iftrue
+                    play_self Voice(10)  ; A_OPFIRE/U_FIRE/G_FIRE "OPEN FIRE!"
+                    set_x_i 1
+                endif
+                call F(113)
+            else
+                set_x_i 0
+                set_timer 90
+                wait_for_timer
+            endif
+        else
+            test_target_in_firing_arc X(0)
+            iffalse
+                face_target 0
+                set_unit_flag2 UF2(Shooting)
+            else
+                set_x_i 0
+            endif
+            set_timer 90
+            wait_for_timer
+        endif
+    endif
+    return
+
+
+.func 116
+    ; --- missile unit leaves melee and goes back to shooting (from F(125) E(15)/E(9))
+    leave_melee
+    restore_formation
+    play_self Voice(3)  ; A_CRUSH/U_FINISH/G_CUTDN "CRUSH THEM!"
+    ai_query 1, No_Event  ; pick the biggest threat
+    test_threat_above_limit  ; too strong > E(3) and wait one tick
+    send_event_to_self_iftrue E(3)
+    sleep_iftrue
+    clear_unit_flag1 UF1(0x8 | 0x10 | 0x80 | 0x4000 | 0x100000 | 0x1000000)  ; clear movement / charge / engagement state
+    clear_unit_flag2 UF2(0x10)
+    goto F(110)
+
+
+.func 117
+    ; --- wizard: animated cast (spell on a wizard), leader anim 7 / E(67) while casting
+    reset_call_stack
+    stop_movement
+    face_target 1  ; turn on the spot to face the spell request target (+0x460, or point +0x462/+0x464)
+    set_unit_flag2 UF2(Casting)
+    sleep
+    wait_unit_flag1_clear UF1(0x8 | 0x4000)
+    do
+        set_leader_anim 7, 67
+        sleep
+        test_unit_flag2 UF2(Casting)
+    while
+    stop_movement
+    restore_ip
+
+
+.func 118
+    ; --- wizard: leave melee and cast at the threat (E(66), magic flag 0x80)
+    leave_melee
+    restore_formation
+    ai_query 1, No_Event
+    test_threat_above_limit
+    send_event_to_self_iftrue E(3)
+    sleep_iftrue
+    clear_unit_flag1 UF1(0x8 | 0x10 | 0x80 | 0x4000 | 0x100000 | 0x1000000)
+    cast_spell_on_other E(66), MF(0x80), 2
+    sleep
+    restore_ip
+
+
+.func 119
+    ; --- drain and ignore all events (installed by other battles; unused here)
+    clear_ctrl_flag CF(0x8)
+    do
+        get_event
+        test_more_events
+    while
+    return_from_event_handler
+
+
+.func 120
+    ; --- event handler variant (unused in B101)
+    clear_ctrl_flag CF(0x8)
+    do
+        get_event
+            ; E(19): ally attacks > relay as E(4)
+            on_event E(19)
+                ai_query 8, E(4)
+                end_event Filter
+            ; E(23): leader killed (V) > chariots: all models die (kill_soldiers)
+            on_event E(23)
+                test_unit_class Chariot
+                iftrue
+                    kill_all_soldiers
+                endif
+                end_event Filter
+            ; E(3): retarget and attack F(128)
+            on_event E(3)
+                retarget_to_threat
+                set_return_func_iftrue F(128)
+                end_event Filter
+            ; E(4): attack F(127)
+            on_event E(4)
+                test_can_fight_and_sender_does_not_retreat
+                set_return_func_iftrue F(127)
+                clear_event_queue
+                end_event Filter
+            ; E(27): target disengaged > target lost
+            on_event E(27)
+                send_event_to_self E(25)
+                end_event Filter
+            ; E(12): fear > flee F(132) if susceptible
+            on_event E(12)
+                test_self_can_be_afraid
+                iftrue
+                    set_return_func F(132)
+                endif
+                end_event Filter
+            ; E(13): charge response failed (V) > flee F(133)
+            on_event E(13)
+                test_self_can_be_afraid
+                iftrue
+                    set_return_func F(133)
+                endif
+                end_event Filter
+            ; E(7): being charged > remember the charger, charge response; pass > face it F(130)
+            on_event E(7)
+                remember_event_sender
+                respond_to_charge
+                set_return_func_iftrue F(130)
+                end_event Filter
+            ; E(15): enemy retreats > pursue / rout logic F(135)
+            on_event E(15)
+                handle_target_disengage
+                set_return_func_with_restart_iftrue F(135)
+                end_event Filter
+            call F(121)
+            @Filter
+        test_more_events
+    while
+    return_from_event_handler
+
+
+.func 121
+    ; --- common event cases, appended to every handler via 'call F(121)'
+    @Filter
+    ; E(66): spell request > accept (arg 0: refuse while casting) and cast
+    on_event E(66)
+        accept_spell_request 0
+        iftrue
+            cast_queued_spell
+        endif
+        end_event Filter
+    ; E(68): ignored here
+    on_event E(68)
+        end_event Filter
+    ; E(69): I collected the item > stop
+    on_event E(69)
+        event_test_unit_collects_this_item
+        iftrue
+            stop_movement
+        endif
+        end_event Filter
+    ; E(61): hit by a missile (V, src = shooter): from an enemy voice 20 + reveal the shooter (sight_event_sender); from a friend voice 9 and answer E(63)
+    on_event E(61)
+        test_event_from_enemy
+        iftrue
+            play_self Voice(20)  ; A_UNFIRE/U_TKFIRE/G_UNFIRE "Unable to fire! [?]"
+            sight_event_sender
+        else
+            play_self Voice(9)  ; A_WATCHF/U_WATCHF/G_WATCH "Watch your fire!"
+            send_event_to_source E(63)
+        endif
+        end_event Filter
+    ; E(65): my target vanished (V: became concealed or teleported) > voice 24, target lost
+    on_event E(65)
+        test_event_from_target
+        iftrue
+            play_self Voice(24)  ; A_NMLOST/U_NMLOST/G_LOSTEM "Enemy lost."
+            send_event_to_self E(25)
+        endif
+        end_event Filter
+    ; E(78): threat within keep distance > Night Goblin units release up to 3 Fanatics (spawn_unit std 140) (if more than 5/11/17 soldiers alive), then lose ContainFanatics
+    on_event E(78)
+        test_members_alive_gt_i 5
+        iftrue
+            play_sound_at_self 3, 13  ; sound bank 3 sample 13
+            spawn_unit Fanatic, F(140), 1, 0
+        endif
+        test_members_alive_gt_i 11
+        iftrue
+            spawn_unit Fanatic, F(140), 1, -20
+        endif
+        test_members_alive_gt_i 17
+        iftrue
+            spawn_unit Fanatic, F(140), 1, 20
+        endif
+        clear_attribute Attrib(ContainFanatics)
+        end_event Filter
+    ; E(48): melee only against furniture (V) > leave the melee; hold unless retreating
+    on_event E(48)
+        leave_melee
+        test_unit_flag1 UF1(Retreat | 0x8000)
+        set_return_func_iffalse F(134)
+        end_event Filter
+    ; E(54): ignored (no sender exists)
+    on_event E(54)
+        end_event Filter
+    ; E(1): resume the main loop (end_event 0x0: no filter marker; no sender exists)
+    on_event E(1)
+        restore_ip
+        end_event 0x0
+    ; E(25): target lost > clear it and hold (voice 17 if UF1 0x8000)
+    on_event E(25)
+        clear_target
+        iftrue
+            test_unit_flag1 UF1(0x8000)
+            iftrue
+                play_self Voice(17)  ; A_RGROUP/U_GATHER/G_FORMUP "Regroup!"
+            endif
+            set_return_func F(134)
+        endif
+        end_event Filter
+    ; E(57): hold
+    on_event E(57)
+        set_return_func F(134)
+        end_event Filter
+    ; E(26)/E(9): melee contact / charge stopped from my target > E(57) (hold)
+    on_event E(26)
+        send_event_to_self_if_event_from_target E(57)
+        end_event Filter
+    on_event E(9)
+        send_event_to_self_if_event_from_target E(57)
+        end_event Filter
+    ; E(14): sender runs off the field (V) > AI query 18 (forget it)
+    on_event E(14)
+        ai_query 18, No_Event
+        end_event Filter
+    ; E(22): sender removed from the battle (V) > AI query 17 (forget it)
+    on_event E(22)
+        ai_query 17, No_Event
+        end_event Filter
+    ; E(24): a building was destroyed (V) > if it was my target: switch target or hold
+    on_event E(24)
+        handle_target_lost
+        set_return_func_iftrue F(134)
+        end_event Filter
+    ; E(48): (duplicate case, never reached)
+    on_event E(48)
+        leave_melee
+        set_return_func_iftrue F(134)
+        end_event Filter
+    ; E(2): ignored (no sender exists)
+    on_event E(2)
+        end_event Filter
+    ; E(5): someone targets me > make it my threat
+    on_event E(5)
+        ai_query 5, No_Event
+        end_event Filter
+    ; E(11): map contact > AI query 7 (V: Unit_HandleMapContact)
+    on_event E(11)
+        ai_query 7, No_Event
+        end_event Filter
+    ; E(10): melee contact: switch if the target has map flag 128; then fight F(136)
+    on_event E(10)
+        test_melee_target_mapobj_flag 128
+        iftrue
+            switch_melee_target
+        endif
+        set_return_func F(136)
+        end_event Filter
+    ; E(8): contacted > flank / rear leadership test (failure > E(12))
+    on_event E(8)
+        flank_leadership_test
+        end_event Filter
+    ; E(16): regrouped after a rout > voice 17, hold
+    on_event E(16)
+        play_self Voice(17)  ; A_RGROUP/U_GATHER/G_FORMUP "Regroup!"
+        set_return_func F(134)
+        end_event Filter
+    ; E(28): I sighted an enemy > voice 11
+    on_event E(28)
+        play_voice_11
+        end_event Filter
+    ; E(29): I was sighted > nothing
+    on_event E(29)
+        nop_4c
+        end_event Filter
+    ; E(17): alert from a friend > CF 0x10 (read by scripts that wait for an alert, e.g. B101 ext 1/3)
+    on_event E(17)
+        set_ctrl_flag CF(0x10)
+        end_event Filter
+    @Filter
+    return  ; end of function; the code below is unreachable (compiler leftover)
+    @0x0
+    clear_ctrl_flag CF(0x8)
+    do
+        get_event
+        test_more_events
+    while
+    return_from_event_handler
+
+
+.func 122
+    ; --- fear / charge cases for F(102) and F(14); then F(121)
+    @Filter
+    ; E(12): fear > flee F(132) if susceptible (not routing, not immune)
+    on_event E(12)
+        test_self_can_be_afraid
+        iftrue
+            set_return_func F(132)
+        endif
+        end_event Filter
+    ; E(13): charge response failed (V) > flee F(133)
+    on_event E(13)
+        test_self_can_be_afraid
+        iftrue
+            set_return_func F(133)
+        endif
+        end_event Filter
+    ; E(7): being charged > remember the charger and test; pass > face it F(130)
+    on_event E(7)
+        remember_event_sender
+        respond_to_charge
+        set_return_func_iftrue F(130)
+        end_event Filter
+    ; E(15): enemy retreats > if no other enemy: pursue / rout logic F(135)
+    on_event E(15)
+        handle_target_disengage
+        set_return_func_with_restart_iftrue F(135)
+        end_event Filter
+    call F(121)
+    @Filter
+    return  ; end of function; the code below is unreachable (copy of the artillery handler F(103))
+    clear_ctrl_flag CF(0x8)
+    do
+        get_event
+            on_event E(19)
+                end_event Filter
+            on_event E(3)
+                retarget_to_threat
+                iftrue
+                    clear_unit_flag2 UF2(0x10)
+                    set_return_func_with_restart F(110)
+                endif
+                end_event Filter
+            on_event E(4)
+                end_event Filter
+            on_event E(27)
+                send_event_to_self E(25)
+                end_event Filter
+            on_event E(6)
+                end_event Filter
+            on_event E(23)
+                clear_unit_flag2 UF2(0x1)
+                set_unit_class Infantry
+                set_event_handler F(102)
+                test_unit_flag1 UF1(Retreat)
+                iffalse
+                    restore_formation
+                endif
+                restore_ip
+                end_event Filter
+            call F(123)
+            @Filter
+        test_more_events
+    while
+    return_from_event_handler
+
+
+.func 123
+    ; --- artillery cases; then F(121)
+    @Filter
+    ; E(64)/E(60): ignored (E(64) = reload done; E(60) has no sender)
+    on_event E(64)
+        end_event Filter
+    on_event E(60)
+        end_event Filter
+    ; E(65): my target vanished (V): voice 22 if shooting; in melee forget it (AI query 17), else target lost
+    on_event E(65)
+        test_event_from_target
+        iftrue
+            test_unit_flag2 UF2(Shooting)
+            iftrue
+                play_self Voice(22)  ; A_TGLOST/U_TGLOST/G_TGGONE "Target lost!"
+            endif
+            test_unit_flag1 UF1(0x200)
+            iftrue
+                ai_query 17, No_Event
+            else
+                send_event_to_self E(25)
+            endif
+        endif
+        end_event Filter
+    ; E(22): my target removed from the battle (V): voice 18 if shooting
+    on_event E(22)
+        test_event_from_target
+        iftrue
+            test_unit_flag2 UF2(Shooting)
+            iftrue
+                play_self Voice(18)  ; A_TGDEST/U_TGDEST/G_GOTEM "Target destroyed!"
+            endif
+        endif
+        end_event Propagate
+    ; E(58): fire order (V: orders 0x12/0x13) > shoot (F(109)/F(108) in stand-and-shoot mode, else F(110))
+    on_event E(58)
+        test_unit_can_fight
+        clear_unit_flag1 UF1(0x4000000)
+        test_unit_flag2 UF2(0x10)
+        iftrue
+            test_target_visible
+            iftrue
+                set_return_func_with_restart F(109)
+            else
+                set_return_func_with_restart F(108)
+            endif
+        else
+            set_return_func_with_restart F(110)
+        endif
+        end_event Filter
+    ; E(23): gun lost > crew becomes infantry
+    on_event E(23)
+        clear_unit_flag2 UF2(0x1)
+        set_unit_class Infantry
+        test_unit_flag1 UF1(Retreat)
+        iffalse
+            restore_formation
+        endif
+        end_event Filter
+    ; E(15)/E(9): target retreats / stops its charge > if no enemy left: leave melee and hold
+    on_event E(15)
+        drop_disengaged_target
+        iftrue
+            leave_melee
+            hold
+        endif
+        end_event Filter
+    on_event E(9)
+        drop_disengaged_target
+        iftrue
+            leave_melee
+            hold
+        endif
+        end_event Filter
+    ; E(12): fear > abandon the gun (artillery_to_infantry), voice 4, flee F(126)
+    on_event E(12)
+        test_self_can_be_afraid
+        iftrue
+            artillery_to_infantry
+            iftrue
+                set_unit_class Infantry
+                clear_unit_flag2 UF2(0x1)
+                set_event_handler F(102)
+            endif
+            play_self Voice(4)  ; A_RETREA/U_RETREA/G_LEGGIT "RETREAT!"
+            set_return_func F(126)
+        endif
+        end_event Filter
+    ; E(13): charge response failed (V) > only if the gun (leader) is destroyed: voice 6, flee
+    on_event E(13)
+        test_leader_dead
+        iftrue
+            test_self_can_be_afraid
+            iftrue
+                play_self Voice(6)  ; A_TERROR/U_SUBMIT/G_ORRID "We're terrified!"
+                set_return_func F(126)
+            endif
+        endif
+        end_event Filter
+    ; E(7): being charged > remember the charger and test; pass > face it
+    on_event E(7)
+        remember_event_sender
+        respond_to_charge
+        set_return_func_iftrue F(130)
+        end_event Filter
+    ; E(34)/E(59): shot animation released (V) > fire (F(114))
+    on_event E(34)
+        call F(114)
+        end_event Filter
+    on_event E(59)
+        call F(114)
+        end_event Filter
+    call F(121)
+    @Filter
+    return  ; end of function; the code below is unreachable (copy of F(126))
+    retreat_from_target
+    iffalse
+        retreat_inverted
+    endif
+    do
+        sleep
+    always
+
+
+.func 124
+    ; --- wizard cases; then F(121)
+    @Filter
+    ; E(73): a spell of mine ended on a unit (V, src = that unit): enemy > voice 28
+    on_event E(73)
+        test_event_from_enemy
+        iftrue
+            play_self Voice(28)  ; A_COUNT/U_SPELLV/G_SPELLW "Spell negated!"
+        endif
+        end_event Filter
+    ; E(74): ignored
+    on_event E(74)
+        end_event Filter
+    ; E(66): spell request > accept; test_queued_spell_instant > cast now, else animated wizard cast F(117)
+    on_event E(66)
+        accept_spell_request 0
+        iftrue
+            test_queued_spell_instant
+            iftrue
+                cast_queued_spell
+            else
+                set_return_func F(117)
+            endif
+        endif
+        end_event Filter
+    ; E(67): (A) continue casting the queued spell
+    on_event E(67)
+        cast_queued_spell
+        end_event Filter
+    ; E(10): melee contact (not while casting) > switch if flagged, fight F(136)
+    on_event E(10)
+        test_busy_casting X(0), X(0)
+        iffalse
+            test_melee_target_mapobj_flag 128
+            iftrue
+                switch_melee_target
+            endif
+            set_return_func F(136)
+        endif
+        end_event Filter
+    ; E(12): fear > flee F(132)
+    on_event E(12)
+        test_self_can_be_afraid
+        iftrue
+            set_return_func F(132)
+        endif
+        end_event Filter
+    ; E(13): charge response failed (V) > flee F(133)
+    on_event E(13)
+        test_self_can_be_afraid
+        iftrue
+            set_return_func F(133)
+        endif
+        end_event Filter
+    ; E(7): being charged > test; pass > face it
+    on_event E(7)
+        remember_event_sender
+        respond_to_charge
+        set_return_func_iftrue F(130)
+        end_event Filter
+    ; E(15)/E(9): target retreats / stops: AI-controlled (A) > cast F(118), else target lost
+    on_event E(15)
+        test_unit_flag1 UF1(0x8000000)
+        iftrue
+            handle_target_disengage
+            set_return_func_with_restart_iftrue F(118)
+        else
+            handle_target_disengage
+            iftrue
+                send_event_to_self E(25)
+            endif
+        endif
+        end_event Filter
+    on_event E(9)
+        test_unit_flag1 UF1(0x8000000)
+        iftrue
+            handle_target_disengage
+            set_return_func_with_restart_iftrue F(118)
+        else
+            handle_target_disengage
+            iftrue
+                send_event_to_self E(25)
+            endif
+        endif
+        end_event Filter
+    call F(121)
+    @Filter
+    return  ; end of function; the code below is unreachable (copy of the missile handler F(105))
+    clear_ctrl_flag CF(0x8)
+    do
+        get_event
+            on_event E(19)
+                end_event Filter
+            on_event E(3)
+                retarget_to_threat
+                iftrue
+                    clear_unit_flag2 UF2(0x10)
+                    set_return_func_with_restart F(110)
+                endif
+                end_event Filter
+            on_event E(4)
+                test_can_fight_and_sender_does_not_retreat
+                set_return_func_with_restart_iftrue F(106)
+                clear_event_queue
+                end_event Filter
+            on_event E(27)
+                send_event_to_self E(25)
+                end_event Filter
+            on_event E(6)
+                set_return_func F(107)
+                end_event Filter
+            call F(125)
+            @Filter
+        test_more_events
+    while
+    return_from_event_handler
+
+
+.func 125
+    ; --- missile troop cases (F(105), F(15)); then F(121)
+    @Filter
+    ; E(64)/E(60): ignored (E(64) = reload done; E(60) has no sender)
+    on_event E(64)
+        end_event Filter
+    on_event E(60)
+        end_event Filter
+    ; E(65): my target vanished (V: concealed or teleported) > voice 24 (22 while shooting), target lost
+    on_event E(65)
+        test_event_from_target
+        iftrue
+            test_unit_flag2 UF2(Shooting)
+            iffalse
+                play_self Voice(24)  ; A_NMLOST/U_NMLOST/G_LOSTEM "Enemy lost."
+            else
+                play_self Voice(22)  ; A_TGLOST/U_TGLOST/G_TGGONE "Target lost!"
+            endif
+            send_event_to_self E(25)
+        endif
+        end_event Filter
+    ; E(22): my target removed from the battle (V): voice 18 if shooting
+    on_event E(22)
+        test_event_from_target
+        iftrue
+            test_unit_flag2 UF2(Shooting)
+            iftrue
+                play_self Voice(18)  ; A_TGDEST/U_TGDEST/G_GOTEM "Target destroyed!"
+            endif
+        endif
+        end_event Propagate
+    ; E(58): fire order (V: orders 0x12/0x13) > shoot
+    on_event E(58)
+        test_unit_can_fight
+        clear_unit_flag1 UF1(0x4000000)
+        test_unit_flag2 UF2(0x10)
+        iftrue
+            test_target_visible
+            iftrue
+                set_return_func_with_restart F(109)
+            else
+                set_return_func_with_restart F(108)
+            endif
+        else
+            set_return_func_with_restart F(110)
+        endif
+        end_event Filter
+    ; E(12): fear > flee F(132)
+    on_event E(12)
+        test_self_can_be_afraid
+        iftrue
+            set_return_func F(132)
+        endif
+        end_event Filter
+    ; E(15): target retreats: AI-controlled (A) > back to shooting F(116); else, if not shooting and no other enemy > target lost
+    on_event E(15)
+        test_unit_flag1 UF1(0x8000000)
+        iftrue
+            handle_target_disengage
+            set_return_func_with_restart_iftrue F(116)
+        else
+            test_unit_flag2 UF2(Shooting)
+            iffalse
+                handle_target_disengage
+                iftrue
+                    send_event_to_self E(25)
+                endif
+            endif
+        endif
+        end_event Filter
+    ; E(13): charge response failed (V) > flee F(133)
+    on_event E(13)
+        test_self_can_be_afraid
+        iftrue
+            set_return_func F(133)
+        endif
+        end_event Filter
+    ; E(7): being charged > test; pass > face it
+    on_event E(7)
+        remember_event_sender
+        respond_to_charge
+        set_return_func_iftrue F(130)
+        end_event Filter
+    ; E(9): target stopped its charge: as E(15)
+    on_event E(9)
+        test_unit_flag1 UF1(0x8000000)
+        iftrue
+            handle_target_disengage
+            set_return_func_with_restart_iftrue F(116)
+        else
+            handle_target_disengage
+            iftrue
+                send_event_to_self E(25)
+            endif
+        endif
+        end_event Filter
+    ; E(34)/E(59): shot animation released (V) > fire (F(114))
+    on_event E(34)
+        call F(114)
+        end_event Filter
+    on_event E(59)
+        call F(114)
+        end_event Filter
+    call F(121)
+    @Filter
+    return  ; end of function; the code below is unreachable (copy of F(121))
+    @Filter
+    on_event E(66)
+        accept_spell_request 0
+        iftrue
+            cast_queued_spell
+        endif
+        end_event Filter
+    on_event E(68)
+        end_event Filter
+    on_event E(69)
+        event_test_unit_collects_this_item
+        iftrue
+            stop_movement
+        endif
+        end_event Filter
+    on_event E(61)
+        test_event_from_enemy
+        iftrue
+            play_self Voice(20)  ; A_UNFIRE/U_TKFIRE/G_UNFIRE "Unable to fire! [?]"
+            sight_event_sender
+        else
+            play_self Voice(9)  ; A_WATCHF/U_WATCHF/G_WATCH "Watch your fire!"
+            send_event_to_source E(63)
+        endif
+        end_event Filter
+    on_event E(65)
+        test_event_from_target
+        iftrue
+            play_self Voice(24)  ; A_NMLOST/U_NMLOST/G_LOSTEM "Enemy lost."
+            send_event_to_self E(25)
+        endif
+        end_event Filter
+    on_event E(78)
+        test_members_alive_gt_i 5
+        iftrue
+            play_sound_at_self 3, 13
+            spawn_unit Fanatic, F(140), 1, 0
+        endif
+        test_members_alive_gt_i 11
+        iftrue
+            spawn_unit Fanatic, F(140), 1, -20
+        endif
+        test_members_alive_gt_i 17
+        iftrue
+            spawn_unit Fanatic, F(140), 1, 20
+        endif
+        clear_attribute Attrib(ContainFanatics)
+        end_event Filter
+    on_event E(48)
+        leave_melee
+        test_unit_flag1 UF1(Retreat | 0x8000)
+        set_return_func_iffalse F(134)
+        end_event Filter
+    on_event E(54)
+        end_event Filter
+    on_event E(1)
+        restore_ip
+        end_event 0x0
+    on_event E(25)
+        clear_target
+        iftrue
+            test_unit_flag1 UF1(0x8000)
+            iftrue
+                play_self Voice(17)  ; A_RGROUP/U_GATHER/G_FORMUP "Regroup!"
+            endif
+            set_return_func F(134)
+        endif
+        end_event Filter
+    on_event E(57)
+        set_return_func F(134)
+        end_event Filter
+    on_event E(26)
+        send_event_to_self_if_event_from_target E(57)
+        end_event Filter
+    on_event E(9)
+        send_event_to_self_if_event_from_target E(57)
+        end_event Filter
+    on_event E(14)
+        ai_query 18, No_Event
+        end_event Filter
+    on_event E(22)
+        ai_query 17, No_Event
+        end_event Filter
+    on_event E(24)
+        handle_target_lost
+        set_return_func_iftrue F(134)
+        end_event Filter
+    on_event E(48)
+        leave_melee
+        set_return_func_iftrue F(134)
+        end_event Filter
+    on_event E(2)
+        end_event Filter
+    on_event E(5)
+        ai_query 5, No_Event
+        end_event Filter
+    on_event E(11)
+        ai_query 7, No_Event
+        end_event Filter
+    on_event E(10)
+        test_melee_target_mapobj_flag 128
+        iftrue
+            switch_melee_target
+        endif
+        set_return_func F(136)
+        end_event Filter
+    on_event E(8)
+        flank_leadership_test
+        end_event Filter
+    on_event E(16)
+        play_self Voice(17)  ; A_RGROUP/U_GATHER/G_FORMUP "Regroup!"
+        set_return_func F(134)
+        end_event Filter
+    on_event E(28)
+        play_voice_11
+        end_event Filter
+    on_event E(29)
+        nop_4c
+        end_event Filter
+    on_event E(17)
+        set_ctrl_flag CF(0x10)
+        end_event Filter
+    @Filter
+    return
+    @0x0
+    clear_ctrl_flag CF(0x8)
+    do
+        get_event
+        test_more_events
+    while
+    return_from_event_handler
+
+
+.func 126
+    ; --- flee: retreat away from the target (no target: along the facing), then sleep (rout runs in the engine)
+    retreat_from_target
+    iffalse
+        retreat_inverted
+    endif
+    do
+        sleep
+    always
+
+
+.func 127
+    ; --- attack for the Night Goblins (F(14) E(4)): as F(106), also tells the stored unit (E20)
+    ai_query 4, No_Event
+    send_event_to_stored_unit E(20)
+    wait_unit_flag1_clear UF1(0x8 | 0x4000)
+    play_self Voice(1)  ; (random)/(random)/(random)
+    move_to_target
+    form_block
+    do
+        for 2
+            set_timer 10
+            test_target_in_charge_range
+            goto_iftrue F(129)
+            wait_for_timer
+            test_unit_flag1 UF1(0x10)
+            iftrue
+                restore_ip
+            endif
+        next
+        close_in_on_target
+    always
+
+
+.func 128
+    ; --- attack after retarget (E(3)): alert friends (E19), approach, charge in range; repeat
+    broadcast_event_to_friends E(19)  ; friends may join (AI query 8)
+    play_self Voice(1)  ; (random)/(random)/(random)
+    form_block
+    move_to_target
+    sleep
+    wait_unit_flag1_clear UF1(0x8)
+    do
+        for 2
+            set_timer 10
+            test_target_in_charge_range
+            goto_iftrue F(129)
+            wait_for_timer
+        next
+        close_in_on_target
+        test_unit_flag1 UF1(0x10)
+    whilenot
+    goto F(128)
+
+
+.func 129
+    ; --- charge the target (sends it E(7)); when the charge ends > hold F(134)
+    charge_and_send_event_to_target
+    iftrue
+        play_self Voice(2)  ; A_CHARGE/U_CHRG/G_CHARGE "CHARGE!"
+        ai_query 19, No_Event
+        do
+            sleep
+            update_sound_position 0
+            test_unit_flag1 UF1(0x10)
+        whilenot
+    endif
+    goto F(134)
+
+
+.func 130
+    ; --- take a charge: target = remembered charger (AI query 6), stop, keep facing it
+    ai_query 6, No_Event
+    stop_movement
+    do
+        sleep
+        turn_soldiers_to_target  ; true while soldiers still turn
+    while
+    do
+        set_timer 20
+        wait_for_timer
+    always
+
+
+.func 131
+    ; --- panic (Traders): retreat from the target; 'skip_iftrue 1' skips the next token
+    ; ('retreat') if that worked
+    retreat_from_target  ; no target: retreat in the facing direction
+    skip_iftrue 1
+    retreat
+    do
+        sleep
+    always
+
+
+.func 132
+    ; --- flee after fear (voice 4)
+    retreat_from_target
+    skip_iftrue 1
+    retreat
+    play_self Voice(4)  ; A_RETREA/U_RETREA/G_LEGGIT "RETREAT!"
+    do
+        sleep
+    always
+
+
+.func 133
+    ; --- flee from a charge (voice 6)
+    retreat_from_target
+    skip_iftrue 1
+    retreat
+    play_self Voice(6)  ; A_TERROR/U_SUBMIT/G_ORRID "We're terrified!"
+    do
+        sleep
+    always
+
+
+.func 134
+    ; --- hold: stop, wait until formed up, re-form, resume the main loop
+    hold
+    sleep
+    wait_unit_flag1_clear UF1(0x8)
+    restore_formation
+    restore_ip
+
+
+.func 135
+    ; --- target retreats: leave melee, re-form, voice 3; a strong threat near > E(3) and wait;
+    ; else start_pursuit (V: Unit_StartPursuit, pursue the routing target)
+    leave_melee
+    restore_formation
+    play_self Voice(3)  ; A_CRUSH/U_FINISH/G_CUTDN "CRUSH THEM!"
+    ai_query 1, No_Event
+    test_threat_above_limit
+    send_event_to_self_iftrue E(3)
+    sleep_iftrue
+    start_pursuit
+    do
+        sleep
+    always
+
+
+.func 136
+    ; --- stay put forever (melee is resolved by the engine)
+    do
+        sleep
+    always
+
+
+.func 137
+    ; --- wait until the item is collected, then resume
+    wait_unit_flag3_clear UF3(CollectingItem)
+    restore_ip
+
+
+.func 138
+    ; --- wait while colliding (unused)
+    sleep
+    stop_movement
+    do
+        set_timer 20
+        wait_for_timer
+        test_colliding
+    while
+    restore_ip
+
+
+.func 139
+    ; --- timed move: up to 300 ticks or until the movement ends, then resume
+    sleep
+    set_timer 300
+    do
+        sleep
+        test_waiting_for_timer
+        iffalse
+            restore_ip
+        endif
+        test_unit_flag1 UF1(0x10)
+    whilenot
+    restore_ip
+
+
+.func 140
+    ; --- Fanatic (spawn_unit in F(121)): handler F(141), keep distance 64, AI query 16 (push
+    ; soldiers out of obstacles, V) every 10 ticks
+    set_event_handler F(141)
+    set_keep_distance 64, X(0)
+    do
+        set_timer 10
+        wait_for_timer
+        ai_query 16, No_Event
+    always
+
+
+.func 141
+    ; --- Fanatic event handler
+    clear_ctrl_flag CF(0x8)
+    do
+        get_event
+            ; E(52): reform finished (V) > random step (AI query 15)
+            on_event E(52)
+                ai_query 15, No_Event
+                end_event Filter
+            @Filter
+        test_more_events
+    while
+    return_from_event_handler
+
+
+.func 142
+    ; --- wizard spell AI entry 142 (wizard scripts of other battles 'call F(142)'): offensive
+    ; spell (MF 0x100, range 3) from cover behind a friend. Truth flag on return = 'did something'.
+    test_busy_casting X(0), X(0)
+    iffalse
+        cast_spell_on_other No_Event, MF(0x100), 3
+        iftrue
+            find_cover_behind_friend  ; cover point found
+            iftrue
+                set_unit_flag2 UF2(0x10)
+                cast_spell_on_other E(66), MF(0x100), 3
+                return
+            endif
+        endif
+    endif
+    clear_ctrl_flag CF(0x4)  ; truth = false: nothing done
+    return  ; end of function; the code below is unreachable (copies of entries 143..146)
+    test_busy_casting X(0), X(0)
+    iffalse
+        cast_spell_on_other No_Event, MF(0x100), 3
+        iftrue
+            find_cover_behind_friend
+            iftrue
+                set_unit_flag2 UF2(0x10)
+                cast_spell_on_other E(66), MF(0x100), 3
+                return
+            endif
+        else
+            find_cover_behind_friend
+            iftrue
+                set_unit_flag2 UF2(0x10)
+                move_to_target
+                set_return_func_iftrue F(139)
+                return
+            endif
+        endif
+    endif
+    clear_ctrl_flag CF(0x4)
+    return
+    test_busy_casting X(0), X(0)
+    iffalse
+        cast_spell_on_other E(66), MF(0x2000), 3
+        iffalse
+            cast_spell_on_other E(66), MF(0x80), 3
+        endif
+        return
+    endif
+    clear_ctrl_flag CF(0x4)
+    return
+    @0x0
+    test_busy_casting X(0), X(0)
+    iffalse
+        cast_spell_on_other E(66), MF(0x4000), 3
+        return
+    endif
+    clear_ctrl_flag CF(0x4)
+    return
+    @0x0
+    test_event_spell_target_in_range
+    iftrue
+        set_event_id E(66)
+        return
+    else
+        set_point_in_spell_range_pct 80
+        iftrue
+            set_unit_flag2 UF2(0x10)
+            test_magic_points_geq_i 7
+            iftrue
+                cast_spell_on_other No_Event, MF(0x100), 2
+                iftrue
+                    cast_spell_on_other E(66), MF(0x100), 2
+                    return
+                else
+                    move_to_target
+                    set_return_func_iftrue F(139)
+                    return
+                endif
+            else
+                move_to_target
+                set_return_func_iftrue F(139)
+                return
+            endif
+        endif
+    endif
+    clear_ctrl_flag CF(0x4)
+    return
+    @0x0
+    on_event E(82)
+        test_unit_flag2 UF2(0x800)
+        iffalse
+            test_busy_casting X(0), X(0)
+            iffalse
+                cast_spell_on_event_source E(66), MF(0x200), 3
+            endif
+        endif
+        end_event Filter
+    on_event E(81)
+        test_unit_flag2 UF2(0x800)
+        iffalse
+            test_busy_casting X(0), X(0)
+            iffalse
+                cast_spell_on_event_source E(66), MF(0x400), 3
+            endif
+        endif
+        end_event Filter
+    @Filter
+    return
+
+
+.func 143
+    ; --- wizard spell AI entry 143 (MF 0x2000, else 0x80); code after the first end is unreachable
+    test_busy_casting X(0), X(0)
+    iffalse
+        cast_spell_on_other E(66), MF(0x2000), 3
+        iffalse
+            cast_spell_on_other E(66), MF(0x80), 3
+        endif
+        return
+    endif
+    clear_ctrl_flag CF(0x4)
+    return
+    @0x0
+    test_busy_casting X(0), X(0)
+    iffalse
+        cast_spell_on_other E(66), MF(0x4000), 3
+        return
+    endif
+    clear_ctrl_flag CF(0x4)
+    return
+    @0x0
+    test_event_spell_target_in_range
+    iftrue
+        set_event_id E(66)
+        return
+    else
+        set_point_in_spell_range_pct 80
+        iftrue
+            set_unit_flag2 UF2(0x10)
+            test_magic_points_geq_i 7
+            iftrue
+                cast_spell_on_other No_Event, MF(0x100), 2
+                iftrue
+                    cast_spell_on_other E(66), MF(0x100), 2
+                    return
+                else
+                    move_to_target
+                    set_return_func_iftrue F(139)
+                    return
+                endif
+            else
+                move_to_target
+                set_return_func_iftrue F(139)
+                return
+            endif
+        endif
+    endif
+    clear_ctrl_flag CF(0x4)
+    return
+    @0x0
+    on_event E(82)
+        test_unit_flag2 UF2(0x800)
+        iffalse
+            test_busy_casting X(0), X(0)
+            iffalse
+                cast_spell_on_event_source E(66), MF(0x200), 3
+            endif
+        endif
+        end_event Filter
+    on_event E(81)
+        test_unit_flag2 UF2(0x800)
+        iffalse
+            test_busy_casting X(0), X(0)
+            iffalse
+                cast_spell_on_event_source E(66), MF(0x400), 3
+            endif
+        endif
+        end_event Filter
+    @Filter
+    return
+
+
+.func 144
+    ; --- wizard spell AI entry 144 (MF 0x4000); code after the first end is unreachable
+    test_busy_casting X(0), X(0)
+    iffalse
+        cast_spell_on_other E(66), MF(0x4000), 3
+        return
+    endif
+    clear_ctrl_flag CF(0x4)
+    return
+    @0x0
+    test_event_spell_target_in_range
+    iftrue
+        set_event_id E(66)
+        return
+    else
+        set_point_in_spell_range_pct 80
+        iftrue
+            set_unit_flag2 UF2(0x10)
+            test_magic_points_geq_i 7
+            iftrue
+                cast_spell_on_other No_Event, MF(0x100), 2
+                iftrue
+                    cast_spell_on_other E(66), MF(0x100), 2
+                    return
+                else
+                    move_to_target
+                    set_return_func_iftrue F(139)
+                    return
+                endif
+            else
+                move_to_target
+                set_return_func_iftrue F(139)
+                return
+            endif
+        endif
+    endif
+    clear_ctrl_flag CF(0x4)
+    return
+    @0x0
+    on_event E(82)
+        test_unit_flag2 UF2(0x800)
+        iffalse
+            test_busy_casting X(0), X(0)
+            iffalse
+                cast_spell_on_event_source E(66), MF(0x200), 3
+            endif
+        endif
+        end_event Filter
+    on_event E(81)
+        test_unit_flag2 UF2(0x800)
+        iffalse
+            test_busy_casting X(0), X(0)
+            iffalse
+                cast_spell_on_event_source E(66), MF(0x400), 3
+            endif
+        endif
+        end_event Filter
+    @Filter
+    return
+
+
+.func 145
+    ; --- wizard spell AI entry 145: target in spell range > cast, else approach (80% of range;
+    ; with 7+ magic points cast MF 0x100 at range 2); code after the first end is unreachable
+    test_event_spell_target_in_range
+    iftrue
+        set_event_id E(66)
+        return
+    else
+        set_point_in_spell_range_pct 80
+        iftrue
+            set_unit_flag2 UF2(0x10)
+            test_magic_points_geq_i 7
+            iftrue
+                cast_spell_on_other No_Event, MF(0x100), 2
+                iftrue
+                    cast_spell_on_other E(66), MF(0x100), 2
+                    return
+                else
+                    move_to_target
+                    set_return_func_iftrue F(139)
+                    return
+                endif
+            else
+                move_to_target
+                set_return_func_iftrue F(139)
+                return
+            endif
+        endif
+    endif
+    clear_ctrl_flag CF(0x4)
+    return
+    @0x0
+    on_event E(82)
+        test_unit_flag2 UF2(0x800)
+        iffalse
+            test_busy_casting X(0), X(0)
+            iffalse
+                cast_spell_on_event_source E(66), MF(0x200), 3
+            endif
+        endif
+        end_event Filter
+    on_event E(81)
+        test_unit_flag2 UF2(0x800)
+        iffalse
+            test_busy_casting X(0), X(0)
+            iffalse
+                cast_spell_on_event_source E(66), MF(0x400), 3
+            endif
+        endif
+        end_event Filter
+    @Filter
+    return
+
+
+.func 146
+    ; --- wizard support handler cases: requests from a friend > cast on that friend
+    ; E(82): (A) help request > cast MF 0x200 on the sender (not while hidden or busy)
+    on_event E(82)
+        test_unit_flag2 UF2(0x800)
+        iffalse
+            test_busy_casting X(0), X(0)
+            iffalse
+                cast_spell_on_event_source E(66), MF(0x200), 3
+            endif
+        endif
+        end_event Filter
+    ; E(81): (A) help request > cast MF 0x400 on the sender
+    on_event E(81)
+        test_unit_flag2 UF2(0x800)
+        iffalse
+            test_busy_casting X(0), X(0)
+            iffalse
+                cast_spell_on_event_source E(66), MF(0x400), 3
+            endif
+        endif
+        end_event Filter
+    @Filter
+    return
+
+
+.func 147
+    ; --- wizard spell AI entry 147 = second block of 142; code after the first end is unreachable
+    test_busy_casting X(0), X(0)
+    iffalse
+        cast_spell_on_other No_Event, MF(0x100), 3
+        iftrue
+            find_cover_behind_friend
+            iftrue
+                set_unit_flag2 UF2(0x10)
+                cast_spell_on_other E(66), MF(0x100), 3
+                return
+            endif
+        else
+            find_cover_behind_friend
+            iftrue
+                set_unit_flag2 UF2(0x10)
+                move_to_target
+                set_return_func_iftrue F(139)
+                return
+            endif
+        endif
+    endif
+    clear_ctrl_flag CF(0x4)
+    return
+    test_busy_casting X(0), X(0)
+    iffalse
+        cast_spell_on_other E(66), MF(0x2000), 3
+        iffalse
+            cast_spell_on_other E(66), MF(0x80), 3
+        endif
+        return
+    endif
+    clear_ctrl_flag CF(0x4)
+    return
+    @0x0
+    test_busy_casting X(0), X(0)
+    iffalse
+        cast_spell_on_other E(66), MF(0x4000), 3
+        return
+    endif
+    clear_ctrl_flag CF(0x4)
+    return
+    @0x0
+    test_event_spell_target_in_range
+    iftrue
+        set_event_id E(66)
+        return
+    else
+        set_point_in_spell_range_pct 80
+        iftrue
+            set_unit_flag2 UF2(0x10)
+            test_magic_points_geq_i 7
+            iftrue
+                cast_spell_on_other No_Event, MF(0x100), 2
+                iftrue
+                    cast_spell_on_other E(66), MF(0x100), 2
+                    return
+                else
+                    move_to_target
+                    set_return_func_iftrue F(139)
+                    return
+                endif
+            else
+                move_to_target
+                set_return_func_iftrue F(139)
+                return
+            endif
+        endif
+    endif
+    clear_ctrl_flag CF(0x4)
+    return
+    @0x0
+    on_event E(82)
+        test_unit_flag2 UF2(0x800)
+        iffalse
+            test_busy_casting X(0), X(0)
+            iffalse
+                cast_spell_on_event_source E(66), MF(0x200), 3
+            endif
+        endif
+        end_event Filter
+    on_event E(81)
+        test_unit_flag2 UF2(0x800)
+        iffalse
+            test_busy_casting X(0), X(0)
+            iffalse
+                cast_spell_on_event_source E(66), MF(0x400), 3
+            endif
+        endif
+        end_event Filter
+    @Filter
+    return
+
+
+.func 148
+    ; --- archer patrol (F(15) once no player unit is left): shoot enemies within 82, hunt
+    ; Engines of War (E72, give up after 9 idle checks), else patrol group 99
+    set_unit_r_i R(4), 1  ; R4 = patrolling (checked by F(15))
+    reset_call_stack
+    save_ip
+    do
+        find_enemy_distance_uflag E(58), 82, UF1(0x200)
+        iffalse
+            find_enemy_uflag_attrib E(72), UF1(0x200), Attrib(EngineOfWar)
+            iftrue
+                sleep
+                set_unit_r_i R(7), 9  ; R7 = chase countdown
+                do
+                    set_timer 10
+                    wait_for_timer
+                    find_enemy_distance_uflag E(58), 82, UF1(0x200)
+                    iftrue
+                        set_unit_r_i R(7), 0
+                        sleep
+                    else
+                        add_unit_r_i R(7), -1
+                    endif
+                    test_unit_r_eq_i R(7), 0
+                whilenot
+            else
+                test_unit_flag3 UF3(0x400)
+                iffalse
+                    patrol_group BTBId(99)
+                endif
+            endif
+        endif
+        set_timer 10
+        wait_for_timer
+    always
+
+

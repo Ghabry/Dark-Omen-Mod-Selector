@@ -112,6 +112,7 @@
     <ClCompile Include="src\skip_intro.cpp" />
     <ClCompile Include="src\active_pause.cpp" />
     <ClCompile Include="src\camera_wasd.cpp" />
+    <ClCompile Include="src\skirmish.cpp" />
     <ClCompile Include="src\string_table.cpp" />
     <ClCompile Include="src\util.cpp" />
     <ClCompile Include="src\whmtg.cpp" />
@@ -124,6 +125,8 @@
     <ClInclude Include="src\header.h" />
     <ClInclude Include="src\import_script.h" />
     <ClInclude Include="src\modmenu.h" />
+    <ClInclude Include="src\skirmish.h" />
+    <ClInclude Include="src\skirmish_ctl.h" />
     <ClInclude Include="src\util.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />

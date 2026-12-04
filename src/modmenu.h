@@ -24,10 +24,12 @@ namespace modmenu {
 
 	/** Screens of the Mod Selector, NEXT_MAINMENU leaves it */
 	enum {
-		SCREEN_HUB = 0,      // SELECT MOD / SETTINGS / EXIT
+		SCREEN_HUB = 0,      // SELECT MOD / SETTINGS / SKIRMISH / EXIT
 		SCREEN_MODS = 1,
 		SCREEN_SETTINGS = 2,
-		NEXT_MAINMENU = -2
+		SCREEN_SKIRMISH = 3,
+		NEXT_MAINMENU = -2,
+		NEXT_SKIRMISH_START = -3
 	};
 	extern int modMenuScreen;
 	extern int modMenuNext;

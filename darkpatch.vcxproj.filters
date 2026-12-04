@@ -39,6 +39,9 @@
     <ClCompile Include="src\camera_wasd.cpp">
       <Filter>Quelldateien</Filter>
     </ClCompile>
+    <ClCompile Include="src\skirmish.cpp">
+      <Filter>Quelldateien</Filter>
+    </ClCompile>
     <ClCompile Include="src\string_table.cpp">
       <Filter>Quelldateien</Filter>
     </ClCompile>
@@ -90,6 +93,12 @@
       <Filter>Headerdateien</Filter>
     </ClInclude>
     <ClInclude Include="src\detour.h">
+      <Filter>Headerdateien</Filter>
+    </ClInclude>
+    <ClInclude Include="src\skirmish.h">
+      <Filter>Headerdateien</Filter>
+    </ClInclude>
+    <ClInclude Include="src\skirmish_ctl.h">
       <Filter>Headerdateien</Filter>
     </ClInclude>
     <ClInclude Include="src\modmenu.h">

@@ -5,6 +5,7 @@
 #include "import_script.h"
 #include "header.h"
 #include "config.h"
+#include "skirmish.h"
 
 namespace darkomen {
 namespace modmenu {
@@ -265,7 +266,7 @@ namespace modmenu {
 	int hubClicked(int a1, int, int, int)
 	{
 		Sound_PlayBankSample(0, 7, 255);
-		modMenuNext = (a1 == 3) ? SCREEN_MODS : (a1 == 5) ? SCREEN_SETTINGS : NEXT_MAINMENU;
+		modMenuNext = (a1 == 3) ? SCREEN_MODS : (a1 == 5) ? SCREEN_SETTINGS : (a1 == 7) ? SCREEN_SKIRMISH : NEXT_MAINMENU;
 		modMenuState = 2;
 		Mouse_SetCursor(9);
 		return 1;
@@ -280,10 +281,10 @@ namespace modmenu {
 		int w = getTextWidth_orig(font, "MOD SELECTOR");
 		addLabel_orig(modMenuHandle, 320 - w / 2, 43, 0, 0, font, "MOD SELECTOR");
 
-		// labels 2/4/6, hotspots 3/5/7
-		const char* items[3] = { "SELECT MOD", "SETTINGS", "EXIT" };
-		const int ys[3] = { 225, 265, 425 };
-		for (int i = 0; i < 3; ++i)
+		// labels 2/4/6/8, hotspots 3/5/7/9
+		const char* items[4] = { "SELECT MOD", "SETTINGS", "SKIRMISH", "EXIT" };
+		const int ys[4] = { 220, 270, 320, 370 }; // spacing of the multiplayer menu
+		for (int i = 0; i < 4; ++i)
 		{
 			__int16 id = (__int16)(2 + 2 * i);
 			w = getTextWidth_orig(font, items[i]);
@@ -405,34 +406,40 @@ namespace modmenu {
 	}
 
 
-	void buildModList()
+	// List screen in the style of the multiplayer map selection: title, list (id 10) with 308-byte items
+	// ending in "END OF LIST", two buttons at the bottom (labels 2/4, hotspots 3/5).
+	void buildListScreen(const char* title, const char* left, const char* right, eventFunc_t onClick, const char* list, int index)
 	{
 		int* font = *(int**)0x526E3C; // g_FontMenu
 		int* font_booksw = *(int**)0x526E28;
 		int* font_books = *(int**)0x526D7C;
-		//*(int*)0x4F87C0 = (int)openSpriteFile_orig("[BOOKS]\\bookbut.spr");
 		*(int*)0x527288 = (int)openSpriteFile_orig("[BOOKS]\\Menubut.spr");
 		*(int*)0x527238 = (int)openSpriteFile_orig("[BOOKS]\\hilight.spr");
-		//*(int*)0x539D98 = (int)openSpriteFile_orig("[BOOKS]\\scroll.spr");
 		void* menubut_spr = *(int**)0x527288;
 		void* hilight_spr = *(int**)0x527238;
-		modMenuHandle = createScene_orig("[PICTURES]\\LOADGAME.BMP",0,0);
-		int width = getTextWidth_orig(font, "SELECT MOD");
+		modMenuHandle = createScene_orig("[PICTURES]\\LOADGAME.BMP", 0, 0);
+		int width = getTextWidth_orig(font, title);
 		int height = getFontHeight_orig(font);
-		addLabel_orig(modMenuHandle, 320 - width / 2, 43, 0, 0, font, "SELECT MOD");
-		int loadWidth = getTextWidth_orig(font, "LOAD");
-		int exitWidth = getTextWidth_orig(font, "EXIT");
-		int loadPos = (-40 - exitWidth - loadWidth) / 2 + 320;
-		addLabel_orig(modMenuHandle, loadPos,
-			455, 2, 0, font, "LOAD");
-		addLabel_orig(modMenuHandle, loadWidth + loadPos + 40, 455, 4, 0, font, "EXIT");
-		addLabelEventHandler_orig(modMenuHandle, loadPos, 455-height, 3, 12288,
-			loadWidth, height, 2, modMenuHovered, modMenuClicked, 0, 0, 2);
-		addLabelEventHandler_orig(modMenuHandle, loadWidth + loadPos + 40, 455-height, 5, 12288,
-			exitWidth, height, 2, modMenuHovered, modMenuClicked, 0, 0, 4);
+		addLabel_orig(modMenuHandle, 320 - width / 2, 43, 0, 0, font, title);
+		int leftWidth = getTextWidth_orig(font, left);
+		int rightWidth = getTextWidth_orig(font, right);
+		int leftPos = (-40 - rightWidth - leftWidth) / 2 + 320;
+		int rightPos = leftPos + leftWidth + 40;
+		addLabel_orig(modMenuHandle, leftPos, 455, 2, 0, font, left);
+		addLabel_orig(modMenuHandle, rightPos, 455, 4, 0, font, right);
+		addLabelEventHandler_orig(modMenuHandle, leftPos, 455 - height, 3, 12288,
+			leftWidth, height, 2, modMenuHovered, onClick, 0, 0, 2);
+		addLabelEventHandler_orig(modMenuHandle, rightPos, 455 - height, 5, 12288,
+			rightWidth, height, 2, modMenuHovered, onClick, 0, 0, 4);
 		addListCtrl_orig((int)modMenuHandle, 174, 83, 10, 2304, 293, 270, (int)menubut_spr,
 			0, 473, 86, 473, 328, (int)hilight_spr, 0, (int)font_booksw, (int)font_books,
-			(const char*)modList, updateModList());
+			list, index);
+	}
+
+	void buildModList()
+	{
+		int index = updateModList();
+		buildListScreen("SELECT MOD", "LOAD", "EXIT", modMenuClicked, modList, index);
 	}
 
 	// Runs instead of the options screen while showModMenu is set.
@@ -449,6 +456,7 @@ namespace modmenu {
 			detour::trace("Loading Mod Selector screen %d", modMenuScreen);
 			if (modMenuScreen == SCREEN_MODS) buildModList();
 			else if (modMenuScreen == SCREEN_SETTINGS) buildSettings();
+			else if (modMenuScreen == SCREEN_SKIRMISH) skirmish::buildScreen();
 			else buildHub();
 			modMenuState = 1;
 			Mouse_SetCursor(0);
@@ -470,7 +478,8 @@ namespace modmenu {
 				if (!modHookFailed)
 					Scene_SetLabelFont(modMenuHandle, 2, font); // SELECT MOD (stays grey when disabled)
 				Scene_SetLabelFont(modMenuHandle, 4, font); // SETTINGS
-				Scene_SetLabelFont(modMenuHandle, 6, font); // EXIT
+				Scene_SetLabelFont(modMenuHandle, 6, font); // SKIRMISH
+				Scene_SetLabelFont(modMenuHandle, 8, font); // EXIT
 			}
 			else if (modMenuScreen == SCREEN_SETTINGS)
 			{
@@ -478,8 +487,8 @@ namespace modmenu {
 			}
 			else
 			{
-				Scene_SetLabelFont(modMenuHandle, 2, font); // LOAD
-				Scene_SetLabelFont(modMenuHandle, 4, font); // EXIT
+				Scene_SetLabelFont(modMenuHandle, 2, font); // LOAD / BACK
+				Scene_SetLabelFont(modMenuHandle, 4, font); // EXIT / NEXT / START
 			}
 		}
 		else
@@ -495,6 +504,19 @@ namespace modmenu {
 			}
 			int next = modMenuNext;
 			modMenuNext = SCREEN_HUB;
+
+			// The battle starts from runtimeLoop state 0xe, which skirmish::start has set. -1 keeps it.
+			if (next == NEXT_SKIRMISH_START)
+			{
+				if (skirmish::startSelected())
+				{
+					showModMenu = false;
+					modMenuScreen = SCREEN_HUB;
+					detour::trace("Unloading Mod Selector (skirmish starts)");
+					return -1;
+				}
+				next = SCREEN_SKIRMISH;
+			}
 
 			if (next == NEXT_MAINMENU)
 			{
