@@ -33,6 +33,9 @@
     <ClCompile Include="src\skip_intro.cpp">
       <Filter>Quelldateien</Filter>
     </ClCompile>
+    <ClCompile Include="src\active_pause.cpp">
+      <Filter>Quelldateien</Filter>
+    </ClCompile>
     <ClCompile Include="src\string_table.cpp">
       <Filter>Quelldateien</Filter>
     </ClCompile>

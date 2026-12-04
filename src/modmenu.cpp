@@ -310,6 +310,7 @@ namespace modmenu {
 
 	const SettingsRow settingsRows[] = {
 		{ "DeploymentLimit", "INCREASE DEPLOYMENT LIMIT", "Up to 10 regiments on the battlefield", "Up to 20 regiments on the battlefield" },
+		{ "ActivePause", "ACTIVE PAUSE", "No pause key in battle", "P or Pause freezes the battle, orders can still be given" },
 	};
 
 	__int16 settingsLabelId(int row) { return (__int16)(10 + 3 * row); }
