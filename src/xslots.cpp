@@ -211,21 +211,23 @@ namespace xslots
 	}
 
 	// Fix banner redirection for dofix widescreen mode
-	void PatchDofixBannerTable( DWORD from, DWORD to )
+	void PatchDofixBannerTable(DWORD from, DWORD to)
 	{
-		BYTE* base = (BYTE*)GetModuleHandleA( "dofix.dll" );
-		if( base == NULL ) return;
-		IMAGE_NT_HEADERS* nt = (IMAGE_NT_HEADERS*)( base + ((IMAGE_DOS_HEADER*)base)->e_lfanew );
+		BYTE* base = (BYTE*)GetModuleHandleA("dofix.dll");
+		if (base == NULL) return;
+		IMAGE_NT_HEADERS* nt = (IMAGE_NT_HEADERS*)(base + ((IMAGE_DOS_HEADER*)base)->e_lfanew);
 		BYTE* code = base + nt->OptionalHeader.BaseOfCode;
 		DWORD size = nt->OptionalHeader.SizeOfCode;
-		for( DWORD i = 0; i + 7 <= size; i++ ){
+		for (DWORD i = 0; i + 7 <= size; i++)
+		{
 			BYTE* p = code + i;
-			if( p[0] == 0x0F && p[1] == 0xBF && p[2] == 0x80 && *((DWORD*)(p + 3)) == from ){
+			if (p[0] == 0x0F && p[1] == 0xBF && p[2] == 0x80 && *((DWORD*)(p + 3)) == from)
+			{
 				DWORD oldProt;
-				VirtualProtect( p + 3, 4, PAGE_EXECUTE_READWRITE, &oldProt );
+				VirtualProtect(p + 3, 4, PAGE_EXECUTE_READWRITE, &oldProt);
 				*((DWORD*)(p + 3)) = to;
-				VirtualProtect( p + 3, 4, oldProt, &oldProt );
-				Log( "xslot: dofix.dll banner index read at %08X redirected", (DWORD)p );
+				VirtualProtect(p + 3, 4, oldProt, &oldProt);
+				Log("xslot: dofix.dll banner index read at %08X redirected", (DWORD)p);
 			}
 		}
 	}
@@ -498,7 +500,7 @@ namespace xslots
 		*((DWORD*)0x0041B48C) = (DWORD)troop_book_banner_index;
 		*((DWORD*)0x00425B26) = (DWORD)troop_book_banner_index;
 		*((DWORD*)0x00426DEB) = (DWORD)troop_book_banner_index;
-		PatchDofixBannerTable( 0x004CEB7A, (DWORD)&SpriteTable[0].loaded_index_banners );
+		PatchDofixBannerTable(0x004CEB7A, (DWORD)&SpriteTable[0].loaded_index_banners);
 
 	the_end:
 		VirtualFree( readbuf, 0, MEM_RELEASE );
@@ -506,7 +508,7 @@ namespace xslots
 	}
 
 	void Unload(){
-		PatchDofixBannerTable( (DWORD)&SpriteTable[0].loaded_index_banners, 0x004CEB7A );
+		PatchDofixBannerTable((DWORD)&SpriteTable[0].loaded_index_banners, 0x004CEB7A);
 
 		HOOK_CALL( 0x004018A0, 0x00401C8A ); // ReferencedPortraits -> Heads_BuildBattleSlotSetup
 		HOOK_CALL( 0x004018A0, 0x00401E21 ); // ReferencedPortraits -> Heads_BuildBattleSlotSetup

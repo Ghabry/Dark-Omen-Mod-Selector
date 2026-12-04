@@ -63,7 +63,7 @@ namespace detour {
 		const unsigned char* src = (const unsigned char*)addr;
 		unsigned char* p = stub;
 
-		// stolen bytes; a leading CALL/JMP rel32 keeps its absolute target
+		// overwritten instructions; a leading relative call/jmp is adjusted to the new location
 		if (src[0] == 0xE8 || src[0] == 0xE9)
 		{
 			DWORD target;
@@ -89,7 +89,7 @@ namespace detour {
 		putRel32(p, 0xE9, (DWORD)addr + len); // jmp back
 		FlushInstructionCache(GetCurrentProcess(), stub, p - stub);
 
-		// patch site: jmp stub, rest NOP
+		// jump from the hooked address to the stub
 		DWORD oldProt;
 		VirtualProtect((void*)addr, len, PAGE_EXECUTE_READWRITE, &oldProt);
 		unsigned char* site = (unsigned char*)addr;
@@ -130,7 +130,7 @@ namespace detour {
 
 	bool hookMid(int addr, int len, MidHookFn fn)
 	{
-		// cdecl: the HookRegs* argument is pushed and popped by the stub, a no-arg callee ignores it
+		// the stub passes HookRegs* and removes it again, a callback without parameters ignores it
 		return hookMid(addr, len, (MidHookRegsFn)(void*)fn);
 	}
 

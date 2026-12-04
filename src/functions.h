@@ -2,8 +2,8 @@
 
 #include <windows.h>
 
-// Pointers to Win32 APIs and DarkOmen.exe functions (C++17 inline variables: one shared instance).
-// The *_orig pointers are overwritten with the trampoline when the function is hooked.
+// Pointers to Win32 APIs and DarkOmen.exe functions.
+// Hooking a function replaces its *_orig pointer with the trampoline to the original code.
 
 typedef int (*eventFunc_t)(int arg1, int arg2, int arg3, int arg4);
 
