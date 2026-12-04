@@ -236,13 +236,9 @@ namespace modmenu {
 		{
 			// Selected item in the mod menu
 			int selectedIndex = Scene_GetListSelection_orig(modMenuHandle, 10);
-			std::string lastMod(darkomenPath);
-			lastMod += "\\Mods\\lastmod.ini";
-			FILE* f = openFile(lastMod, "w");
 			// First one is a special case to roll back to the original game
 			if (selectedIndex <= 0)
 			{
-				// File already truncated by "w"
 				detour::trace("Switching to: Original game");
 				currentMod = "";
 			}
@@ -253,9 +249,8 @@ namespace modmenu {
 				char buffer[MAX_PATH + 1] = { 0 };
 				strncpy(buffer, (modList + selectedIndex * 308 + 53), MAX_PATH);
 				currentMod = buffer;
-				fprintf(f, "%s", currentMod.c_str());
 			}
-			fclose(f);
+			config::setString("ModSelector", "LastMod", currentMod);
 			undoChanges();
 		}
 
@@ -547,21 +542,16 @@ namespace modmenu {
 
 	void updateCurrentMod()
 	{
-		std::string lastMod(darkomenModPath);
-		lastMod += "\\lastmod.ini";
-		std::ifstream file(lastMod.c_str());
-		if (!file.fail())
+		currentMod = config::getString("ModSelector", "LastMod");
+
+		if (!currentMod.empty())
 		{
-			char buffer[MAX_PATH + 1] = { 0 };
-			file.getline(buffer, MAX_PATH);
-			currentMod = buffer;
-			lastMod = getCurrentModPath();
-			if (lastMod.empty() || getFileAttributes_orig(lastMod.c_str()) == INVALID_FILE_ATTRIBUTES)
+			std::string modPath = getCurrentModPath();
+			if (modPath.empty() || getFileAttributes_orig(modPath.c_str()) == INVALID_FILE_ATTRIBUTES)
 			{
 				detour::trace("Mod was invalid, reverting to original game");
 				currentMod = "";
 			}
-			file.close();
 		}
 	}
 

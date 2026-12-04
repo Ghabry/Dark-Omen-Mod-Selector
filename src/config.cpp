@@ -40,6 +40,18 @@ namespace config {
 		WritePrivateProfileStringA("Patch", key, on ? "1" : "0", iniPath().c_str());
 	}
 
+	std::string getString(const char* section, const char* key)
+	{
+		char buf[MAX_PATH + 1];
+		GetPrivateProfileStringA(section, key, "", buf, sizeof(buf), iniPath().c_str());
+		return buf;
+	}
+
+	void setString(const char* section, const char* key, const std::string& value)
+	{
+		WritePrivateProfileStringA(section, key, value.c_str(), iniPath().c_str());
+	}
+
 	// Optional patches switched by darkpatch.ini [Patch]
 	struct Patch
 	{

@@ -13,6 +13,12 @@ namespace config {
 	/** Writes [Patch] key = 1 / 0 */
 	void setPatch(const char* key, bool on);
 
+	/** Reads a string key, "" when missing */
+	std::string getString(const char* section, const char* key);
+
+	/** Writes a string key */
+	void setString(const char* section, const char* key, const std::string& value);
+
 	/** Reads a [Patch] key, the default comes from the patch table */
 	bool getPatch(const char* key);
 

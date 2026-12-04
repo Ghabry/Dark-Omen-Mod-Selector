@@ -98,8 +98,8 @@ namespace modmenu {
 	int modMenu();
 
 	/**
-	 * Reads lastmod.ini and sets currentMod to the name of the mod if the
-	 * last mod entry is valid.
+	 * Reads darkpatch.ini [ModSelector] LastMod and sets currentMod to the name of the mod if the
+	 * entry is valid.
 	 */
 	void updateCurrentMod();
 
