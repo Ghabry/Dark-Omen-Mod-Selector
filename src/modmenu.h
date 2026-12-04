@@ -21,6 +21,15 @@ namespace modmenu {
 	extern bool modHookFailed;
 	
 	extern int modMenuState;
+
+	/** Screens of the Mod Selector and pseudo targets for modMenuNext */
+	enum {
+		SCREEN_HUB = 0,      // SELECT MOD / SETTINGS / EXIT
+		SCREEN_MODS = 1,     // mod list
+		NEXT_MAINMENU = -2
+	};
+	extern int modMenuScreen;
+	extern int modMenuNext;
 	extern void* modMenuHandle;
 	extern char* modList;
 
@@ -58,7 +67,15 @@ namespace modmenu {
 	int modMenuClicked(int a1, int a2, int a3, int a4);
 
 	/**
-	 * Implements the Mod Menu Scene
+	 * Event handler for the items of the Mod Selector hub
+	 */
+	int hubClicked(int a1, int a2, int a3, int a4);
+
+	void buildHub();
+	void buildModList();
+
+	/**
+	 * Implements the Mod Selector (hub, mod list)
 	 */
 	int modMenu();
 

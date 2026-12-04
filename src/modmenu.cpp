@@ -17,6 +17,8 @@ namespace modmenu {
 	bool modHookFailed = true;
 
 	int modMenuState = 0;
+	int modMenuScreen = SCREEN_HUB;
+	int modMenuNext = SCREEN_HUB;
 	void* modMenuHandle = 0;
 	char* modList = 0;
 
@@ -30,6 +32,8 @@ namespace modmenu {
 	std::string currentMod = "";
 
 	int lastHover = -1;
+	// set by modMenuHovered during Scene_ProcessInput (like g_MainMenuHoverSeen in mainMenu)
+	bool hoverSeen = false;
 
 	// Modified bytes via patched EngRel
 	std::vector<undoStruct> undoData;
@@ -80,15 +84,15 @@ namespace modmenu {
 		return 1;
 	}
 
-	// Adds the SELECT MOD item to the main menu
+	// Adds the MOD SELECTOR item to the main menu
 	void hookMainMenuInitImpl() {
 		//fprintf(a, "testHook MainMenu geth\n");
 		int* scene = *(int**)0x5022A0; // g_MainMenuScene
 		int* font = *(int**)0x526E3C; // g_FontMenu
-		int width = getTextWidth_orig(font, "SELECT MOD");
+		int width = getTextWidth_orig(font, "MOD SELECTOR");
 		int height = getFontHeight_orig(font);
-		detour::trace("Main Menu: Adding Select Mod item");
-		addLabel_orig(scene, 320 - width / 2, 385, 12, 0, font, "SELECT MOD");
+		detour::trace("Main Menu: Adding Mod Selector item");
+		addLabel_orig(scene, 320 - width / 2, 385, 12, 0, font, "MOD SELECTOR");
 		if (modHookFailed)
 		{
 			detour::trace("Main Menu: Not properly initialized, disabling item");
@@ -105,7 +109,7 @@ namespace modmenu {
 		}
 	}
 
-	// Sets the font for SELECT MOD
+	// Sets the font for MOD SELECTOR
 	void hookMainMenuInitImpl2() {
 		//fprintf(a, "testHook MainMenu2 geth\n");
 		int* scene = *(int**)0x5022A0; // g_MainMenuScene
@@ -205,6 +209,7 @@ namespace modmenu {
 	{
 		int* font = *(int**)0x526D70; // g_FontMenuHilite
 		Scene_SetLabelFont(modMenuHandle, id, font);
+		hoverSeen = true;
 		if (id != lastHover)
 		{
 			lastHover = id;
@@ -220,6 +225,9 @@ namespace modmenu {
 		// Unknown purpose, other scenes do it the same way :P
 		Sound_PlayBankSample(0, 7, 255);
 		Mouse_SetCursor(9);
+
+		// LOAD: main menu (the mod patches are applied when it is built); EXIT: back to the hub
+		modMenuNext = (a1 == 3) ? NEXT_MAINMENU : SCREEN_HUB;
 
 		if (a1 == 3) // Load button
 		{
@@ -251,70 +259,135 @@ namespace modmenu {
 		return 1;
 	}
 
+
+	// Event handler of the hub items (a1 = hotspot id)
+	int hubClicked(int a1, int, int, int)
+	{
+		Sound_PlayBankSample(0, 7, 255);
+		modMenuNext = (a1 == 3) ? SCREEN_MODS : NEXT_MAINMENU;
+		modMenuState = 2;
+		Mouse_SetCursor(9);
+		return 1;
+	}
+
+	void buildHub()
+	{
+		int* font = *(int**)0x526E3C; // g_FontMenu
+		modMenuHandle = createScene_orig("[PICTURES]\\MAINMENU.BMP", 0, 0);
+		int height = getFontHeight_orig(font);
+
+		int w = getTextWidth_orig(font, "MOD SELECTOR");
+		addLabel_orig(modMenuHandle, 320 - w / 2, 43, 0, 0, font, "MOD SELECTOR");
+
+		// labels 2/4/6, hotspots 3/5/7
+		const char* items[3] = { "SELECT MOD", "SETTINGS", "EXIT" };
+		const int ys[3] = { 225, 265, 425 };
+		for (int i = 0; i < 3; ++i)
+		{
+			__int16 id = (__int16)(2 + 2 * i);
+			w = getTextWidth_orig(font, items[i]);
+			addLabel_orig(modMenuHandle, 320 - w / 2, ys[i], id, 0, font, items[i]);
+			if (id == 4) // SETTINGS
+			{
+				disableLabel_orig(modMenuHandle, id);
+				continue;
+			}
+			addLabelEventHandler_orig(modMenuHandle, 320 - w / 2, ys[i] - height, id + 1, 12288, w, height, 2,
+				modMenuHovered, hubClicked, 0, 0, id);
+		}
+	}
+
+	// ---- Mod list: LOAD returns to the main menu, EXIT to the hub ----
+
+	void buildModList()
+	{
+		int* font = *(int**)0x526E3C; // g_FontMenu
+		int* font_booksw = *(int**)0x526E28;
+		int* font_books = *(int**)0x526D7C;
+		//*(int*)0x4F87C0 = (int)openSpriteFile_orig("[BOOKS]\\bookbut.spr");
+		*(int*)0x527288 = (int)openSpriteFile_orig("[BOOKS]\\Menubut.spr");
+		*(int*)0x527238 = (int)openSpriteFile_orig("[BOOKS]\\hilight.spr");
+		//*(int*)0x539D98 = (int)openSpriteFile_orig("[BOOKS]\\scroll.spr");
+		void* menubut_spr = *(int**)0x527288;
+		void* hilight_spr = *(int**)0x527238;
+		modMenuHandle = createScene_orig("[PICTURES]\\LOADGAME.BMP",0,0);
+		int width = getTextWidth_orig(font, "SELECT MOD");
+		int height = getFontHeight_orig(font);
+		addLabel_orig(modMenuHandle, 320 - width / 2, 43, 0, 0, font, "SELECT MOD");
+		int loadWidth = getTextWidth_orig(font, "LOAD");
+		int exitWidth = getTextWidth_orig(font, "EXIT");
+		int loadPos = (-40 - exitWidth - loadWidth) / 2 + 320;
+		addLabel_orig(modMenuHandle, loadPos,
+			455, 2, 0, font, "LOAD");
+		addLabel_orig(modMenuHandle, loadWidth + loadPos + 40, 455, 4, 0, font, "EXIT");
+		addLabelEventHandler_orig(modMenuHandle, loadPos, 455-height, 3, 12288,
+			loadWidth, height, 2, modMenuHovered, modMenuClicked, 0, 0, 2);
+		addLabelEventHandler_orig(modMenuHandle, loadWidth + loadPos + 40, 455-height, 5, 12288,
+			exitWidth, height, 2, modMenuHovered, modMenuClicked, 0, 0, 4);
+		addListCtrl_orig((int)modMenuHandle, 174, 83, 10, 2304, 293, 270, (int)menubut_spr,
+			0, 473, 86, 473, 328, (int)hilight_spr, 0, (int)font_booksw, (int)font_books,
+			(const char*)modList, updateModList());
+	}
+
+	// Implements the Mod Selector (replaces the option menu while showModMenu is set).
+	// modMenuState: 0 build the current screen, 1 run it, 2 tear it down and go to modMenuNext.
 	int modMenu()
 	{
-		if (showModMenu)
-		{
-			if (modMenuState == 0)
-			{
-				detour::trace("Loading Mod Menu");
-				int* font = *(int**)0x526E3C; // g_FontMenu
-				int* font_booksw = *(int**)0x526E28;
-				int* font_books = *(int**)0x526D7C;
-				//*(int*)0x4F87C0 = (int)openSpriteFile_orig("[BOOKS]\\bookbut.spr");
-				*(int*)0x527288 = (int)openSpriteFile_orig("[BOOKS]\\Menubut.spr");
-				*(int*)0x527238 = (int)openSpriteFile_orig("[BOOKS]\\hilight.spr");
-				//*(int*)0x539D98 = (int)openSpriteFile_orig("[BOOKS]\\scroll.spr");
-				void* menubut_spr = *(int**)0x527288;
-				void* hilight_spr = *(int**)0x527238;
-				modMenuHandle = createScene_orig("[PICTURES]\\LOADGAME.BMP",0,0);
-				int width = getTextWidth_orig(font, "SELECT MOD");
-				int height = getFontHeight_orig(font);
-				addLabel_orig(modMenuHandle, 320 - width / 2, 43, 0, 0, font, "SELECT MOD");
-				int loadWidth = getTextWidth_orig(font, "LOAD");
-				int exitWidth = getTextWidth_orig(font, "EXIT");
-				int loadPos = (-40 - exitWidth - loadWidth) / 2 + 320;
-				addLabel_orig(modMenuHandle, loadPos,
-					455, 2, 0, font, "LOAD");
-				addLabel_orig(modMenuHandle, loadWidth + loadPos + 40, 455, 4, 0, font, "EXIT");
-				addLabelEventHandler_orig(modMenuHandle, loadPos, 455-height, 3, 12288,
-					loadWidth, height, 2, modMenuHovered, modMenuClicked, 0, 0, 2);
-				addLabelEventHandler_orig(modMenuHandle, loadWidth + loadPos + 40, 455-height, 5, 12288,
-					exitWidth, height, 2, modMenuHovered, modMenuClicked, 0, 0, 4);
-				addListCtrl_orig((int)modMenuHandle, 174, 83, 10, 2304, 293, 270, (int)menubut_spr,
-					0, 473, 86, 473, 328, (int)hilight_spr, 0, (int)font_booksw, (int)font_books,
-					(const char*)modList, updateModList());
-
-				modMenuState = 1;
-				Mouse_SetCursor(0);
-				Input_ClearKeys();
-			}
-			else if (modMenuState == 1)
-			{
-				int* font = *(int**)0x526E3C; // g_FontMenu
-				Scene_ProcessInput((int)modMenuHandle);
-				Scene_Draw((int)modMenuHandle);
-				Scene_Present((int)modMenuHandle);
-				Scene_SetLabelFont(modMenuHandle, 2, font);
-				Scene_SetLabelFont(modMenuHandle, 4, font);
-			}
-			else
-			{
-				modMenuState = 0;
-				showModMenu = false;
-				freeScene_orig(modMenuHandle);
-				modMenuHandle = 0;
-				lastHover = -1;
-				detour::trace("Unloading Mod Menu (returning to Main Menu)");
-				return 8;
-			}
-			//showModMenu = 0;
-			return -1;
-		}
-		else
+		if (!showModMenu)
 		{
 			return optionMenu_orig();
 		}
+
+		if (modMenuState == 0)
+		{
+			detour::trace("Loading Mod Selector screen %d", modMenuScreen);
+			if (modMenuScreen == SCREEN_MODS) buildModList();
+			else buildHub();
+			modMenuState = 1;
+			Mouse_SetCursor(0);
+			Input_ClearKeys();
+		}
+		else if (modMenuState == 1)
+		{
+			// reset the hover highlight (modMenuHovered sets it again while hovered)
+			int* font = *(int**)0x526E3C; // g_FontMenu
+			hoverSeen = false;
+			Scene_ProcessInput((int)modMenuHandle);
+			// nothing hovered this frame: re-entering an item plays the hover sound again (as mainMenu does)
+			if (!hoverSeen)
+				lastHover = -1;
+			Scene_Draw((int)modMenuHandle);
+			Scene_Present((int)modMenuHandle);
+			if (modMenuScreen == SCREEN_HUB)
+			{
+				Scene_SetLabelFont(modMenuHandle, 2, font); // SELECT MOD
+				Scene_SetLabelFont(modMenuHandle, 6, font); // EXIT (4 = SETTINGS stays disabled)
+			}
+			else
+			{
+				Scene_SetLabelFont(modMenuHandle, 2, font); // LOAD
+				Scene_SetLabelFont(modMenuHandle, 4, font); // EXIT
+			}
+		}
+		else
+		{
+			modMenuState = 0;
+			freeScene_orig(modMenuHandle);
+			modMenuHandle = 0;
+			lastHover = -1;
+			int next = modMenuNext;
+			modMenuNext = SCREEN_HUB;
+
+			if (next == NEXT_MAINMENU)
+			{
+				showModMenu = false;
+				modMenuScreen = SCREEN_HUB;
+				detour::trace("Unloading Mod Selector (returning to Main Menu)");
+				return 8;
+			}
+			modMenuScreen = next;
+		}
+		return -1;
 	}
 
 	void updateCurrentMod()
