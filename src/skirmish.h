@@ -52,6 +52,9 @@ namespace skirmish
 	// Outcome of the last skirmish
 	Result lastResult();
 
+	// True from start() until the battle has ended
+	bool isActive();
+
 	// Writes the backdrop of the skirmish screen to the temp folder and returns its path, "" on failure.
 	// It is MP_HOST.BMP rearranged: two army panels with race buttons and the battle panel, no opponent
 	// bar and no chat.

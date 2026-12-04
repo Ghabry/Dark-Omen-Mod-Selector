@@ -9,6 +9,7 @@
 #include "header.h"
 #include "skirmish.h"
 #include "skirmish_ctl.h"
+#include "runtime_loop.h"
 #include "detour.h"
 #include "functions.h"
 #include "modmenu.h"
@@ -81,9 +82,6 @@ namespace skirmish
 	const DWORD ctlCall = 0x450EB2;     // BTB_LoadBattle: parseCTL(ctl, BTB header string 2)
 	const DWORD enemyCall = 0x450FCA;   // BTB_LoadBattle: Battle_SpawnArmyFromBtbHeader(1, 0)
 	const DWORD spellsCall = 0x451B61;  // Unit_PlaceAtDeployNode: Unit_AssignWizardSpells(unit)
-
-	typedef int (__cdecl *RuntimeLoop_t)();
-	RuntimeLoop_t runtimeLoop_orig = (RuntimeLoop_t)0x428D30;
 
 	struct SavedCampaign
 	{
@@ -268,14 +266,14 @@ namespace skirmish
 		g_RuntimeLoopState = stateOptions;
 	}
 
-	int __cdecl runtimeLoopHook()
+	int runtimeLoopWrapper(runtime_loop::Next next)
 	{
 		if (active && g_RuntimeLoopState == statePostBattle)
 		{
 			finish();
 			return 1;
 		}
-		return runtimeLoop_orig();
+		return next();
 	}
 
 	void Load()
@@ -292,7 +290,7 @@ namespace skirmish
 		patchCall(ctlCall, (void*)ctlHook, (DWORD)parseCTL);
 		patchCall(enemyCall, (void*)enemyHook, (DWORD)Battle_SpawnArmyFromBtbHeader);
 		patchCall(spellsCall, (void*)spellsHook, (DWORD)Unit_AssignWizardSpells);
-		hooked = darkomen::detour::hook(runtimeLoop_orig, runtimeLoopHook, "runtimeLoop");
+		hooked = runtime_loop::add(runtimeLoopWrapper);
 	}
 
 	std::string trim(const std::string& s)
@@ -511,6 +509,11 @@ namespace skirmish
 	Result lastResult()
 	{
 		return result;
+	}
+
+	bool isActive()
+	{
+		return active;
 	}
 
 	// Uncompressed 8-bit 640x480 BMP as the game ships them

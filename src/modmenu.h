@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <fstream>
 #include <vector>
+#include "functions.h"
 
 namespace darkomen {
 namespace modmenu {
@@ -24,12 +25,14 @@ namespace modmenu {
 
 	/** Screens of the Mod Selector, NEXT_MAINMENU leaves it */
 	enum {
-		SCREEN_HUB = 0,      // SELECT MOD / SETTINGS / SKIRMISH / EXIT
+		SCREEN_HUB = 0,      // SELECT MOD / SETTINGS / SKIRMISH / REPLAY / EXIT
 		SCREEN_MODS = 1,
 		SCREEN_SETTINGS = 2,
 		SCREEN_SKIRMISH = 3,
+		SCREEN_REPLAY = 4,
 		NEXT_MAINMENU = -2,
-		NEXT_SKIRMISH_START = -3
+		NEXT_SKIRMISH_START = -3,
+		NEXT_REPLAY_START = -4
 	};
 	extern int modMenuScreen;
 	extern int modMenuNext;
@@ -83,6 +86,11 @@ namespace modmenu {
 	void buildHub();
 	void buildSettings();
 	void buildModList();
+
+	/**
+	 * Screen with a title, the list control (id 10) and two buttons: labels 2/4, hotspots 3/5
+	 */
+	void buildListScreen(const char* title, const char* left, const char* right, eventFunc_t onClick, const char* list, int index);
 
 	/**
 	 * Implements the Mod Selector (hub, mod list, settings)

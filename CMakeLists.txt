@@ -30,6 +30,8 @@ set(DARKPATCH_SOURCES
 	src/active_pause.cpp
 	src/camera_wasd.cpp
 	src/skirmish.cpp
+	src/replay.cpp
+	src/runtime_loop.cpp
 	src/string_table.cpp
 	src/util.cpp
 	src/whmtg.cpp

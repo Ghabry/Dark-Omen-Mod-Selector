@@ -105,6 +105,12 @@ namespace camera_wasd
 	void Unload();
 }
 
+namespace game_recording
+{
+	void Load();
+	void Unload();
+}
+
 // helpers.cpp
 char* ReadInFile( const char* szFileName );
 DWORD ReadOutWord( char* dst, DWORD dst_size, char* src, DWORD* src_bytes_read );

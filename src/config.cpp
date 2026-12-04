@@ -55,6 +55,7 @@ namespace config {
 		{ "DeploymentLimit", false, deployment_limit::Load, deployment_limit::Unload, false },
 		{ "ActivePause", false, active_pause::Load, active_pause::Unload, false },
 		{ "WasdCamera", false, camera_wasd::Load, camera_wasd::Unload, false },
+		{ "GameRecording", false, game_recording::Load, game_recording::Unload, false },
 	};
 
 	bool getPatch(const char* key)

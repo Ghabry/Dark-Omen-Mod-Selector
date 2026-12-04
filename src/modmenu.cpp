@@ -6,6 +6,7 @@
 #include "header.h"
 #include "config.h"
 #include "skirmish.h"
+#include "replay.h"
 
 namespace darkomen {
 namespace modmenu {
@@ -266,7 +267,7 @@ namespace modmenu {
 	int hubClicked(int a1, int, int, int)
 	{
 		Sound_PlayBankSample(0, 7, 255);
-		modMenuNext = (a1 == 3) ? SCREEN_MODS : (a1 == 5) ? SCREEN_SETTINGS : (a1 == 7) ? SCREEN_SKIRMISH : NEXT_MAINMENU;
+		modMenuNext = (a1 == 3) ? SCREEN_MODS : (a1 == 5) ? SCREEN_SETTINGS : (a1 == 7) ? SCREEN_SKIRMISH : (a1 == 9) ? SCREEN_REPLAY : NEXT_MAINMENU;
 		modMenuState = 2;
 		Mouse_SetCursor(9);
 		return 1;
@@ -281,10 +282,10 @@ namespace modmenu {
 		int w = getTextWidth_orig(font, "MOD SELECTOR");
 		addLabel_orig(modMenuHandle, 320 - w / 2, 43, 0, 0, font, "MOD SELECTOR");
 
-		// labels 2/4/6/8, hotspots 3/5/7/9
-		const char* items[4] = { "SELECT MOD", "SETTINGS", "SKIRMISH", "EXIT" };
-		const int ys[4] = { 220, 270, 320, 370 }; // spacing of the multiplayer menu
-		for (int i = 0; i < 4; ++i)
+		// labels 2/4/6/8/10, hotspots 3/5/7/9/11
+		const char* items[5] = { "SELECT MOD", "SETTINGS", "SKIRMISH", "REPLAY", "EXIT" };
+		const int ys[5] = { 220, 270, 320, 370, 420 }; // spacing of the multiplayer menu
+		for (int i = 0; i < 5; ++i)
 		{
 			__int16 id = (__int16)(2 + 2 * i);
 			w = getTextWidth_orig(font, items[i]);
@@ -313,6 +314,7 @@ namespace modmenu {
 		{ "DeploymentLimit", "INCREASE DEPLOYMENT LIMIT", "Up to 10 regiments on the battlefield", "Up to 20 regiments on the battlefield" },
 		{ "ActivePause", "ACTIVE PAUSE", "No pause key in battle", "P or Pause freezes the battle, orders can still be given" },
 		{ "WasdCamera", "WASD CAMERA CONTROLS", "Camera only with the mouse and arrow keys", "W/A/S/D pan and Q/E rotate, hero strength moves to R" },
+		{ "GameRecording", "GAME RECORDING", "Battles are not recorded", "Campaign battles are recorded for the REPLAY menu" },
 	};
 
 	__int16 settingsLabelId(int row) { return (__int16)(10 + 3 * row); }
@@ -457,6 +459,7 @@ namespace modmenu {
 			if (modMenuScreen == SCREEN_MODS) buildModList();
 			else if (modMenuScreen == SCREEN_SETTINGS) buildSettings();
 			else if (modMenuScreen == SCREEN_SKIRMISH) skirmish::buildScreen();
+			else if (modMenuScreen == SCREEN_REPLAY) replay::buildScreen();
 			else buildHub();
 			modMenuState = 1;
 			Mouse_SetCursor(0);
@@ -479,7 +482,8 @@ namespace modmenu {
 					Scene_SetLabelFont(modMenuHandle, 2, font); // SELECT MOD (stays grey when disabled)
 				Scene_SetLabelFont(modMenuHandle, 4, font); // SETTINGS
 				Scene_SetLabelFont(modMenuHandle, 6, font); // SKIRMISH
-				Scene_SetLabelFont(modMenuHandle, 8, font); // EXIT
+				Scene_SetLabelFont(modMenuHandle, 8, font); // REPLAY
+				Scene_SetLabelFont(modMenuHandle, 10, font); // EXIT
 			}
 			else if (modMenuScreen == SCREEN_SETTINGS)
 			{
@@ -516,6 +520,17 @@ namespace modmenu {
 					return -1;
 				}
 				next = SCREEN_SKIRMISH;
+			}
+			if (next == NEXT_REPLAY_START)
+			{
+				if (replay::startSelected())
+				{
+					showModMenu = false;
+					modMenuScreen = SCREEN_HUB;
+					detour::trace("Unloading Mod Selector (replay starts)");
+					return -1;
+				}
+				next = SCREEN_REPLAY;
 			}
 
 			if (next == NEXT_MAINMENU)

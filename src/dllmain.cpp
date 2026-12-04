@@ -7,6 +7,7 @@
 #include "header.h"
 #include "config.h"
 #include "skirmish.h"
+#include "replay.h"
 
 extern "C" __declspec(dllexport) void __cdecl Darkomen(void) {}
 
@@ -53,6 +54,7 @@ void applyHooks()
 	ctl::Load();
 	multiplayer_scene::Load();
 	skirmish::Load();
+	replay::Load();
 	config::applyPatches(); // optional patches from darkpatch.ini
 
 	//VirtualProtect((void*)0x00401000, 0x000BC000, oldProt, &oldProt);

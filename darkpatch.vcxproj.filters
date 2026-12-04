@@ -42,6 +42,12 @@
     <ClCompile Include="src\skirmish.cpp">
       <Filter>Quelldateien</Filter>
     </ClCompile>
+    <ClCompile Include="src\replay.cpp">
+      <Filter>Quelldateien</Filter>
+    </ClCompile>
+    <ClCompile Include="src\runtime_loop.cpp">
+      <Filter>Quelldateien</Filter>
+    </ClCompile>
     <ClCompile Include="src\string_table.cpp">
       <Filter>Quelldateien</Filter>
     </ClCompile>
@@ -96,6 +102,12 @@
       <Filter>Headerdateien</Filter>
     </ClInclude>
     <ClInclude Include="src\skirmish.h">
+      <Filter>Headerdateien</Filter>
+    </ClInclude>
+    <ClInclude Include="src\replay.h">
+      <Filter>Headerdateien</Filter>
+    </ClInclude>
+    <ClInclude Include="src\runtime_loop.h">
       <Filter>Headerdateien</Filter>
     </ClInclude>
     <ClInclude Include="src\skirmish_ctl.h">
