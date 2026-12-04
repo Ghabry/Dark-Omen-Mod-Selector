@@ -1,0 +1,90 @@
+{
+	"version": 4,
+	"cmakeMinimumRequired": {
+		"major": 3,
+		"minor": 23,
+		"patch": 0
+	},
+	"include": [
+		"builds/cmake/CMakePresetsBase.json"
+	],
+	"configurePresets": [
+		{
+			"name": "mingw-debug",
+			"displayName": "MinGW-w64 (i686) (Debug)",
+			"inherits": [
+				"mingw-base",
+				"type-debug"
+			]
+		},
+		{
+			"name": "mingw-relwithdebinfo",
+			"displayName": "MinGW-w64 (i686) (RelWithDebInfo)",
+			"inherits": [
+				"mingw-base",
+				"type-relwithdebinfo"
+			]
+		},
+		{
+			"name": "mingw-release",
+			"displayName": "MinGW-w64 (i686) (Release)",
+			"inherits": [
+				"mingw-base",
+				"type-release"
+			]
+		},
+		{
+			"name": "msvc-debug",
+			"displayName": "MSVC (x86) using Visual Studio 2022 (Debug)",
+			"inherits": [
+				"msvc-base",
+				"type-debug"
+			]
+		},
+		{
+			"name": "msvc-relwithdebinfo",
+			"displayName": "MSVC (x86) using Visual Studio 2022 (RelWithDebInfo)",
+			"inherits": [
+				"msvc-base",
+				"type-relwithdebinfo"
+			]
+		},
+		{
+			"name": "msvc-release",
+			"displayName": "MSVC (x86) using Visual Studio 2022 (Release)",
+			"inherits": [
+				"msvc-base",
+				"type-release"
+			]
+		}
+	],
+	"buildPresets": [
+		{
+			"name": "mingw-debug",
+			"configurePreset": "mingw-debug"
+		},
+		{
+			"name": "mingw-relwithdebinfo",
+			"configurePreset": "mingw-relwithdebinfo"
+		},
+		{
+			"name": "mingw-release",
+			"configurePreset": "mingw-release"
+		},
+		{
+			"name": "msvc-debug",
+			"configurePreset": "msvc-debug",
+			"configuration": "Debug"
+		},
+		{
+			"name": "msvc-relwithdebinfo",
+			"configurePreset": "msvc-relwithdebinfo",
+			"configuration": "RelWithDebInfo"
+		},
+		{
+			"name": "msvc-release",
+			"configurePreset": "msvc-release",
+			"configuration": "Release"
+		}
+	]
+}

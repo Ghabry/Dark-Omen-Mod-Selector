@@ -1,0 +1,59 @@
+{
+	"version": 4,
+	"configurePresets": [
+		{
+			"name": "base",
+			"displayName": "base preset",
+			"hidden": true,
+			"binaryDir": "${sourceDir}/build/${presetName}",
+			"cacheVariables": {
+				"CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
+			}
+		},
+		{
+			"name": "type-debug",
+			"displayName": "build Debug",
+			"hidden": true,
+			"cacheVariables": {
+				"CMAKE_BUILD_TYPE": "Debug"
+			}
+		},
+		{
+			"name": "type-relwithdebinfo",
+			"displayName": "build RelWithDebInfo",
+			"hidden": true,
+			"cacheVariables": {
+				"CMAKE_BUILD_TYPE": "RelWithDebInfo"
+			}
+		},
+		{
+			"name": "type-release",
+			"displayName": "build Release",
+			"hidden": true,
+			"cacheVariables": {
+				"CMAKE_BUILD_TYPE": "Release"
+			}
+		},
+		{
+			"name": "mingw-base",
+			"displayName": "MinGW-w64 (i686) cross build",
+			"hidden": true,
+			"inherits": ["base"],
+			"generator": "Ninja",
+			"toolchainFile": "${sourceDir}/builds/cmake/mingw-w64-i686.cmake"
+		},
+		{
+			"name": "msvc-base",
+			"displayName": "MSVC (x86) using Visual Studio 2022",
+			"hidden": true,
+			"inherits": ["base"],
+			"generator": "Visual Studio 17 2022",
+			"architecture": "Win32",
+			"condition": {
+				"type": "equals",
+				"lhs": "${hostSystemName}",
+				"rhs": "Windows"
+			}
+		}
+	]
+}

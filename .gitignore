@@ -12,5 +12,5 @@ x64/
 src-/
 externals/physfs*
 src/ctl.h
-build*/
+/build/
 aidocs/
