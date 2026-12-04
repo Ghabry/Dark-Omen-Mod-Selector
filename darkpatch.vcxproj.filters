@@ -36,6 +36,9 @@
     <ClCompile Include="src\active_pause.cpp">
       <Filter>Quelldateien</Filter>
     </ClCompile>
+    <ClCompile Include="src\book_stats.cpp">
+      <Filter>Quelldateien</Filter>
+    </ClCompile>
     <ClCompile Include="src\camera_wasd.cpp">
       <Filter>Quelldateien</Filter>
     </ClCompile>

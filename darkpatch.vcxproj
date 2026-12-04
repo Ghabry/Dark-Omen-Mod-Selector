@@ -111,6 +111,7 @@
     <ClCompile Include="src\portrait_bk.cpp" />
     <ClCompile Include="src\skip_intro.cpp" />
     <ClCompile Include="src\active_pause.cpp" />
+    <ClCompile Include="src\book_stats.cpp" />
     <ClCompile Include="src\camera_wasd.cpp" />
     <ClCompile Include="src\skirmish.cpp" />
     <ClCompile Include="src\replay.cpp" />

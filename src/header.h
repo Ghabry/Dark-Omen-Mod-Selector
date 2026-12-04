@@ -111,6 +111,12 @@ namespace game_recording
 	void Unload();
 }
 
+namespace book_stats
+{
+	void Load();
+	void Unload();
+}
+
 // helpers.cpp
 char* ReadInFile( const char* szFileName );
 DWORD ReadOutWord( char* dst, DWORD dst_size, char* src, DWORD* src_bytes_read );
