@@ -14,12 +14,7 @@ namespace modmenu {
 
 	bool showModMenu = false;
 
-	DWORD* hookMainMenuInitRet = (DWORD*)0x42C434;
-
 	bool modHookFailed = true;
-
-	DWORD* hookMainMenuInitRet2 = (DWORD*)0x42C5B2;
-	DWORD* hookMainMenuInitVar2 = (DWORD*)0x4D6FA4;
 
 	int modMenuState = 0;
 	void* modMenuHandle = 0;
@@ -79,51 +74,12 @@ namespace modmenu {
 		}
 	}
 
-	__declspec(naked) void hookMainMenuInit()
-	{
-		__asm
-		{
-			call getTextWidth_orig;
-			pushad;
-			pushfd;
-		}
-
-		hookMainMenuInitImpl();
-
-		__asm
-		{
-			popfd;
-			popad;
-			jmp hookMainMenuInitRet;
-		}
-	}
-
 	// Sets the font for SELECT MOD
 	void hookMainMenuInitImpl2() {
 		//fprintf(a, "testHook MainMenu2 geth\n");
 		int* scene = *(int**)0x5022A0;
 		int* font = *(int**)0x526E3C;
 		sub_487640(scene, 12, font);
-	}
-
-	__declspec(naked) void hookMainMenuInit2()
-	{
-		__asm
-		{
-			mov hookMainMenuInitVar2, 0;
-			pushad;
-			pushfd;
-		}
-
-
-		hookMainMenuInitImpl2();
-
-		__asm
-		{
-			popfd;
-			popad;
-			jmp hookMainMenuInitRet2;
-		}
 	}
 
 	int updateModList()
@@ -732,8 +688,8 @@ namespace modmenu {
 		*(DWORD*)0x42C455 = 450+15; // Quit
 		*(DWORD*)0x42C472 = 450+15;
 
-		detour::hookFunc(hookMainMenuInit, 0x42C42F);
-		detour::hookFunc(hookMainMenuInit2, 0x42C5A8);
+		detour::hookMid(0x42C42F, 5, hookMainMenuInitImpl);   // CALL getTextWidth, then add SELECT MOD
+		detour::hookMid(0x42C5A8, 10, hookMainMenuInitImpl2); // MOV [0x4D6FA4], 0, then set its font
 
 		// Hook Option Menu and show Mod Menu instead
 		detour::trace("Hooking Option Menu");

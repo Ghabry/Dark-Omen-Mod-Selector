@@ -1,6 +1,7 @@
 #include <cstdarg>
 #include <cstdlib>
 #include <cstdio>
+#include <cstring>
 #include <ctime>
 #include <string>
 #include "detour.h"
@@ -20,6 +21,90 @@ namespace detour {
 		memcpy((void*)(addr+1), (void*)&hookAddr, 4);
 	}
 
+	namespace {
+		unsigned char* stubPool = NULL;
+		size_t stubPoolUsed = 0;
+		const size_t stubPoolSize = 4096;
+
+		unsigned char* allocStub(size_t size)
+		{
+			if (!stubPool)
+			{
+				stubPool = (unsigned char*)VirtualAlloc(NULL, stubPoolSize, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
+				if (!stubPool)
+					return NULL;
+			}
+			size = (size + 15) & ~(size_t)15;
+			if (stubPoolUsed + size > stubPoolSize)
+				return NULL;
+			unsigned char* p = stubPool + stubPoolUsed;
+			stubPoolUsed += size;
+			return p;
+		}
+
+		void putRel32(unsigned char*& p, unsigned char opcode, DWORD target)
+		{
+			*p++ = opcode;
+			DWORD rel = target - (DWORD)(p + 4);
+			memcpy(p, &rel, 4);
+			p += 4;
+		}
+	}
+
+	bool hookMid(int addr, int len, MidHookRegsFn fn)
+	{
+		if (len < 5)
+			return false;
+		unsigned char* stub = allocStub(len + 18);
+		if (!stub)
+			return false;
+
+		const unsigned char* src = (const unsigned char*)addr;
+		unsigned char* p = stub;
+
+		// stolen bytes; a leading CALL/JMP rel32 keeps its absolute target
+		if (src[0] == 0xE8 || src[0] == 0xE9)
+		{
+			DWORD target;
+			memcpy(&target, src + 1, 4);
+			target += (DWORD)addr + 5;
+			putRel32(p, src[0], target);
+			memcpy(p, src + 5, len - 5);
+			p += len - 5;
+		}
+		else
+		{
+			memcpy(p, src, len);
+			p += len;
+		}
+
+		*p++ = 0x60;                         // pushad
+		*p++ = 0x9C;                         // pushfd
+		*p++ = 0x54;                         // push esp  (-> HookRegs*)
+		putRel32(p, 0xE8, (DWORD)fn);        // call fn
+		*p++ = 0x83; *p++ = 0xC4; *p++ = 0x04; // add esp, 4
+		*p++ = 0x9D;                         // popfd
+		*p++ = 0x61;                         // popad
+		putRel32(p, 0xE9, (DWORD)addr + len); // jmp back
+		FlushInstructionCache(GetCurrentProcess(), stub, p - stub);
+
+		// patch site: jmp stub, rest NOP
+		DWORD oldProt;
+		VirtualProtect((void*)addr, len, PAGE_EXECUTE_READWRITE, &oldProt);
+		unsigned char* site = (unsigned char*)addr;
+		putRel32(site, 0xE9, (DWORD)stub);
+		memset(site, 0x90, len - 5);
+		VirtualProtect((void*)addr, len, oldProt, &oldProt);
+		FlushInstructionCache(GetCurrentProcess(), (void*)addr, len);
+		return true;
+	}
+
+	bool hookMid(int addr, int len, MidHookFn fn)
+	{
+		// cdecl: the HookRegs* argument is pushed and popped by the stub, a no-arg callee ignores it
+		return hookMid(addr, len, (MidHookRegsFn)(void*)fn);
+	}
+
 	void init()
 	{
 		GetModuleFileNameA(NULL, darkomenExePath, MAX_PATH);
@@ -33,7 +118,7 @@ namespace detour {
 			if (traceFile)
 			{
 				traceEnabled = true;
-				trace("Dark Patch 2017-04-30");
+				trace("Dark Patch 2026-12-04");
 			}
 		}
 	}

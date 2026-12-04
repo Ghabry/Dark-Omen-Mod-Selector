@@ -19,13 +19,8 @@ namespace modmenu {
 
 	//FILE* a = fopen("!blub.txt", "w");
 
-	extern DWORD* hookMainMenuInitRet;
-
 	extern bool modHookFailed;
 	
-	extern DWORD* hookMainMenuInitRet2;
-	extern DWORD* hookMainMenuInitVar2;
-
 	extern int modMenuState;
 	extern void* modMenuHandle;
 	extern char* modList;
@@ -46,11 +41,7 @@ namespace modmenu {
 
 	void hookMainMenuInitImpl();
 
-	void hookMainMenuInit();
-
 	void hookMainMenuInitImpl2();
-
-	void hookMainMenuInit2();
 
 	/**
 	 * Fills the List Control of the Mod Menu Scene with items
