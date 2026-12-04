@@ -54,6 +54,7 @@ namespace config {
 		{ "SkipIntro", false, skip_intro::Load, skip_intro::Unload, false },
 		{ "DeploymentLimit", false, deployment_limit::Load, deployment_limit::Unload, false },
 		{ "ActivePause", false, active_pause::Load, active_pause::Unload, false },
+		{ "WasdCamera", false, camera_wasd::Load, camera_wasd::Unload, false },
 	};
 
 	bool getPatch(const char* key)

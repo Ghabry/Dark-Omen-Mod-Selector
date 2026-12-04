@@ -99,6 +99,12 @@ namespace active_pause
 	void Unload();
 }
 
+namespace camera_wasd
+{
+	void Load();
+	void Unload();
+}
+
 // helpers.cpp
 char* ReadInFile( const char* szFileName );
 DWORD ReadOutWord( char* dst, DWORD dst_size, char* src, DWORD* src_bytes_read );
