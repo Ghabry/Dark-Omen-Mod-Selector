@@ -24,11 +24,29 @@ namespace ctl
 
 	auto Battle_ResetState_orig = reinterpret_cast<int (*)()>(0x4714B0);
 
-	int Battle_ResetStateHook() {
-		// Reset deployment limit
-		uint8_t* limit = (uint8_t*)0x45D999; // isDeployable+0x89: deployment limit immediate
-		*limit = 10;
+	// Maximum number of regiments a side may have on the field during deployment.
+	// The value is a signed byte inside isDeployable, so it cannot exceed 127.
+	uint8_t* const deploymentLimit = (uint8_t*)0x45D999;
+	uint8_t baseDeploymentLimit = 10;
 
+	void SetDeploymentLimit(int limit)
+	{
+		DWORD oldProt;
+		VirtualProtect(deploymentLimit, 1, PAGE_EXECUTE_READWRITE, &oldProt);
+		*deploymentLimit = (uint8_t)limit;
+		VirtualProtect(deploymentLimit, 1, oldProt, &oldProt);
+	}
+
+	void SetBaseDeploymentLimit(int limit)
+	{
+		baseDeploymentLimit = (uint8_t)limit;
+		SetDeploymentLimit(limit);
+	}
+
+	// Every battle starts with the base limit. A mission script can change it for that battle.
+	int Battle_ResetStateHook()
+	{
+		SetDeploymentLimit(baseDeploymentLimit);
 		return Battle_ResetState_orig();
 	}
 
@@ -38,8 +56,7 @@ namespace ctl
 
 		switch (opcode)	{
 		case 0: // set_deployment_limit
-			uint8_t* limit = (uint8_t*)0x45D999;
-			*limit = arg;
+			SetDeploymentLimit(arg);
 			break;
 		}
 
@@ -64,5 +81,19 @@ namespace ctl
 
 	void Unload() {
 		
+	}
+}
+
+// Raises the base deployment limit from 10 to 20 regiments per side.
+namespace deployment_limit
+{
+	void Load()
+	{
+		ctl::SetBaseDeploymentLimit(20);
+	}
+
+	void Unload()
+	{
+		ctl::SetBaseDeploymentLimit(10);
 	}
 }

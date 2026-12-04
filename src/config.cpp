@@ -51,7 +51,8 @@ namespace config {
 	};
 
 	Patch patches[] = {
-		{ "SkipIntro", true, skip_intro::Load, skip_intro::Unload, false },
+		{ "SkipIntro", false, skip_intro::Load, skip_intro::Unload, false },
+		{ "DeploymentLimit", false, deployment_limit::Load, deployment_limit::Unload, false },
 	};
 
 	bool getPatch(const char* key)

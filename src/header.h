@@ -10,22 +10,88 @@ BOOL __stdcall DllEntryPoint_DDraw( HINSTANCE hDll, DWORD dwReason, LPVOID lpvRe
 
 void* __cdecl memcpy( void *to, const void *from, size_t count );
 
-
 extern char g_szInstallDir[ MAX_PATH ];
 extern char g_szArmyTmpDir[ MAX_PATH ];
 
-namespace armytmp			{ void Load(); void Unload(); }
-namespace camera_elevation	{ void Load(); void Unload(); }
-namespace heap_fix			{ void Load(); void Unload(); }
-namespace mapboard			{ void Load(); void Unload(); }
-namespace mixed_magic		{ void Load(); void Unload(); }
-namespace no_cd				{ void Load(); void Unload(); }
-namespace display			{ void Load(); void Unload(); }
-namespace xslots			{ void Load(); void Unload(); }
-namespace ctl				{ void Load(); void Unload(); }
-namespace multiplayer_scene { void Load(); void Unload(); }
-namespace dgvoodoo			{ void Load(); void Unload(); }
-namespace skip_intro		{ void Load(); void Unload(); }
+namespace armytmp
+{
+	void Load();
+	void Unload();
+}
+
+namespace camera_elevation
+{
+	void Load();
+	void Unload();
+}
+
+namespace heap_fix
+{
+	void Load();
+	void Unload();
+}
+
+namespace mapboard
+{
+	void Load();
+	void Unload();
+}
+
+namespace mixed_magic
+{
+	void Load();
+	void Unload();
+}
+
+namespace no_cd
+{
+	void Load();
+	void Unload();
+}
+
+namespace display
+{
+	void Load();
+	void Unload();
+}
+
+namespace xslots
+{
+	void Load();
+	void Unload();
+}
+
+namespace ctl
+{
+	void Load();
+	void Unload();
+	void SetDeploymentLimit(int limit);
+	void SetBaseDeploymentLimit(int limit);
+}
+
+namespace multiplayer_scene
+{
+	void Load();
+	void Unload();
+}
+
+namespace dgvoodoo
+{
+	void Load();
+	void Unload();
+}
+
+namespace skip_intro
+{
+	void Load();
+	void Unload();
+}
+
+namespace deployment_limit
+{
+	void Load();
+	void Unload();
+}
 
 // helpers.cpp
 char* ReadInFile( const char* szFileName );
