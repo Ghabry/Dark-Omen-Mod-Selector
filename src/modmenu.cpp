@@ -43,9 +43,9 @@ namespace modmenu {
 	int selectModClicked(int, int, int, int)
 	{
 		showModMenu = 1;
-		*(DWORD*)0x4D6F98 = 3; // Option Menu
-		sub_41C320(0, 7, 255);
-		sub_418020(9);
+		*(DWORD*)0x4D6F98 = 3; // g_MainMenuResult = 3 (Option Menu)
+		Sound_PlayBankSample(0, 7, 255);
+		Mouse_SetCursor(9);
 		//fprintf(a, "selectModClicked\n");
 		return 1;
 	}
@@ -53,8 +53,8 @@ namespace modmenu {
 	// Adds the SELECT MOD item to the main menu
 	void hookMainMenuInitImpl() {
 		//fprintf(a, "testHook MainMenu geth\n");
-		int* scene = *(int**)0x5022A0;
-		int* font = *(int**)0x526E3C;
+		int* scene = *(int**)0x5022A0; // g_MainMenuScene
+		int* font = *(int**)0x526E3C; // g_FontMenu
 		int width = getTextWidth_orig(font, "SELECT MOD");
 		int height = getFontHeight_orig(font);
 		detour::trace("Main Menu: Adding Select Mod item");
@@ -66,7 +66,7 @@ namespace modmenu {
 		}
 		else
 		{
-			addLabelEventHandler_orig(scene, 320 - width / 2, 390 - height, 13, 12288, width, height, 2, menuMenuLabelHovered_orig, selectModClicked, 0, 0, 12);
+			addLabelEventHandler_orig(scene, 320 - width / 2, 390 - height, 13, 12288, width, height, 2, mainMenuTextFieldHovered_orig, selectModClicked, 0, 0, 12);
 			
 			patchEngRel();
 			loadWHMTG();
@@ -77,9 +77,9 @@ namespace modmenu {
 	// Sets the font for SELECT MOD
 	void hookMainMenuInitImpl2() {
 		//fprintf(a, "testHook MainMenu2 geth\n");
-		int* scene = *(int**)0x5022A0;
-		int* font = *(int**)0x526E3C;
-		sub_487640(scene, 12, font);
+		int* scene = *(int**)0x5022A0; // g_MainMenuScene
+		int* font = *(int**)0x526E3C; // g_FontMenu
+		Scene_SetLabelFont(scene, 12, font);
 	}
 
 	int updateModList()
@@ -172,12 +172,12 @@ namespace modmenu {
 	// No idea how that works, but other scenes do it the same way ;)
 	int modMenuHovered(int, int, int, int id)
 	{
-		int* font = *(int**)0x526D70;
-		sub_487640(modMenuHandle, id, font);
+		int* font = *(int**)0x526D70; // g_FontMenuHilite
+		Scene_SetLabelFont(modMenuHandle, id, font);
 		if (id != lastHover)
 		{
 			lastHover = id;
-			sub_41C320(0, 5, 128);
+			Sound_PlayBankSample(0, 5, 128);
 		}
 		return 1;
 	}
@@ -187,13 +187,13 @@ namespace modmenu {
 	{
 		modMenuState = 2;
 		// Unknown purpose, other scenes do it the same way :P
-		sub_41C320(0, 7, 255);
-		sub_418020(9);
+		Sound_PlayBankSample(0, 7, 255);
+		Mouse_SetCursor(9);
 
 		if (a1 == 3) // Load button
 		{
 			// Selected item in the mod menu
-			int selectedIndex = getSelectedListIndex_orig(modMenuHandle, 10);
+			int selectedIndex = Scene_GetListSelection_orig(modMenuHandle, 10);
 			std::string lastMod(darkomenPath);
 			lastMod += "\\Mods\\lastmod.ini";
 			FILE* f = openFile(lastMod, "w");
@@ -227,7 +227,7 @@ namespace modmenu {
 			if (modMenuState == 0)
 			{
 				detour::trace("Loading Mod Menu");
-				int* font = *(int**)0x526E3C;
+				int* font = *(int**)0x526E3C; // g_FontMenu
 				int* font_booksw = *(int**)0x526E28;
 				int* font_books = *(int**)0x526D7C;
 				//*(int*)0x4F87C0 = (int)openSpriteFile_orig("[BOOKS]\\bookbut.spr");
@@ -255,17 +255,17 @@ namespace modmenu {
 					(const char*)modList, updateModList());
 
 				modMenuState = 1;
-				sub_418020(0);
-				sub_4820A0();
+				Mouse_SetCursor(0);
+				Input_ClearKeys();
 			}
 			else if (modMenuState == 1)
 			{
-				int* font = *(int**)0x526E3C;
-				sub_483FF0((int)modMenuHandle);
-				sub_484860((int)modMenuHandle);
-				sub_484C40((int)modMenuHandle);
-				sub_487640(modMenuHandle, 2, font);
-				sub_487640(modMenuHandle, 4, font);
+				int* font = *(int**)0x526E3C; // g_FontMenu
+				Scene_ProcessInput((int)modMenuHandle);
+				Scene_Draw((int)modMenuHandle);
+				Scene_Present((int)modMenuHandle);
+				Scene_SetLabelFont(modMenuHandle, 2, font);
+				Scene_SetLabelFont(modMenuHandle, 4, font);
 			}
 			else
 			{
@@ -689,7 +689,7 @@ namespace modmenu {
 		*(DWORD*)0x42C472 = 450+15;
 
 		detour::hookMid(0x42C42F, 5, hookMainMenuInitImpl);   // CALL getTextWidth, then add SELECT MOD
-		detour::hookMid(0x42C5A8, 10, hookMainMenuInitImpl2); // MOV [0x4D6FA4], 0, then set its font
+		detour::hookMid(0x42C5A8, 10, hookMainMenuInitImpl2); // MOV [g_MainMenuHoverSeen], 0, then set its font
 
 		// Hook Option Menu and show Mod Menu instead
 		detour::trace("Hooking Option Menu");

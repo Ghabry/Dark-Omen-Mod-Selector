@@ -28,12 +28,12 @@ namespace portrait_bk
 	void Load()
 	{
 		memcpy( PortraitBackgroundTable, (void*)0x004C1A90, 34 * sizeof( PORTRAIT_BACKGROUND ) );
-		*((PORTRAIT_BACKGROUND**)0x004018DA) = PortraitBackgroundTable; // sub_4018A0 ( PortraitsInit )
-		*((PORTRAIT_BACKGROUND**)0x0041D2D4) = PortraitBackgroundTable; // sub_41D2A0 ( WHMTG_Speak ) 
+		*((PORTRAIT_BACKGROUND**)0x004018DA) = PortraitBackgroundTable; // Heads_BuildBattleSlotSetup
+		*((PORTRAIT_BACKGROUND**)0x0041D2D4) = PortraitBackgroundTable; // WHMTG_Speak 
 	}
 	
 	void Unload(){
-		*((DWORD*)0x004018DA) = 0x004C1A90; // PortraitBackgroundTable
-		*((DWORD*)0x0041D2D4) = 0x004C1A90; // PortraitBackgroundTable
+		*((DWORD*)0x004018DA) = 0x004C1A90; // g_PortraitBackdropTable
+		*((DWORD*)0x0041D2D4) = 0x004C1A90; // g_PortraitBackdropTable
 	}
 }

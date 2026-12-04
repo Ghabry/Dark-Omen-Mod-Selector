@@ -7,8 +7,8 @@ typedef void (*addLabel_t)(void* scene, int x, int y, __int16 id, int unk, void*
 typedef void (*addLabelEventHandler_t)(void* scene, int x, int y, __int16 id_plus1, int unk_12288, int width, int height, int unk_val2, eventFunc_t onHover, eventFunc_t onClick, int unk2, int unk3, int id);
 typedef void (*addListCtrl_t)(int a1, int a2, int a3, __int16 a4, int a5, int a6, int a7, int a8, int a9, int a10, int a11, int a12, int a13, int a14, int a15, int a16, int a17, const char* str, int a19);
 typedef void (*setTooltip_t)(void* scene, __int16 id, const char* tooltip);
-typedef void (*sub_487640_t)(void* scene, int id, void* font);
-typedef void (*sub_41C320_t)(int a1, int a2, int a3);
+typedef void (*Scene_SetLabelFont_t)(void* scene, int id, void* font);
+typedef void (*Sound_PlayBankSample_t)(int a1, int a2, int a3);
 typedef int (*getTextWidth_t)(void* font, const char* text);
 typedef int (*getFontHeight_t)(void* font);
 typedef int (*noarg_int_t)();
@@ -17,7 +17,7 @@ typedef void* (*createScene_t)(char* picture, int x, int y);
 typedef void* (*openSpriteFile_t)(char* file);
 typedef char* (*replacePath_t)(char* path);
 typedef void (*disableLabel_t)(void* scene, __int16 id);
-typedef int (*getSelectedListIndex_t)(void* scene, __int16 id);
+typedef int (*Scene_GetListSelection_t)(void* scene, __int16 id);
 typedef void (*freeScene_t)(void* scene);
 typedef HANDLE (WINAPI *createFile_t)(
 	__in      LPCSTR lpFileName,
@@ -70,30 +70,30 @@ extern copyFile_t copyFile_orig;
 extern getFileAttributes_t getFileAttributes_orig;
 extern setFileAttributes_t setFileAttributes_orig;
 extern setCurrentDirectory_t setCurrentDirectory_orig;
-extern windowProc_t windowProc_orig;
+extern windowProc_t windowProc_orig; // doWindowProc
 
 /**	Adds a label to the Dark Omen Gui */
-extern addLabel_t addLabel_orig;
+extern addLabel_t addLabel_orig; // DO_addLabel
 /** Assigns a label to a Dark Omen Gui Element */
 extern setTooltip_t setTooltip_orig;
-extern sub_487640_t sub_487640;
-extern sub_41C320_t sub_41C320;
+extern Scene_SetLabelFont_t Scene_SetLabelFont;
+extern Sound_PlayBankSample_t Sound_PlayBankSample;
 extern getTextWidth_t getTextWidth_orig;
 extern getFontHeight_t getFontHeight_orig;
-extern addLabelEventHandler_t addLabelEventHandler_orig;
-extern eventFunc_t menuMenuLabelHovered_orig;
+extern addLabelEventHandler_t addLabelEventHandler_orig; // DO_addLabelEvtHandler
+extern eventFunc_t mainMenuTextFieldHovered_orig;
 extern noarg_int_t optionMenu_orig;
 extern createScene_t createScene_orig;
 extern openSpriteFile_t openSpriteFile_orig;
 extern addListCtrl_t addListCtrl_orig;
 extern replacePath_t replacePath_orig;
 extern disableLabel_t disableLabel_orig;
-extern getSelectedListIndex_t getSelectedListIndex_orig;
+extern Scene_GetListSelection_t Scene_GetListSelection_orig;
 extern freeScene_t freeScene_orig;
 
-extern intarg_int_t sub_418020;
-extern noarg_int_t sub_4820A0;
+extern intarg_int_t Mouse_SetCursor;
+extern noarg_int_t Input_ClearKeys;
 
-extern intarg_int_t sub_483FF0;
-extern intarg_int_t sub_484860;
-extern intarg_int_t sub_484C40;
+extern intarg_int_t Scene_ProcessInput;
+extern intarg_int_t Scene_Draw;
+extern intarg_int_t Scene_Present;

@@ -15,9 +15,9 @@ namespace multiplayer_scene
 		*((DWORD*)0x004044C1) = (DWORD)&battle_eng_storage;
 	}
 	void Unload() {
-		*((DWORD*)0x00404017) = (DWORD)0x0054AB20;
-		*((DWORD*)0x00404078) = (DWORD)0x0054AB20;
-		*((DWORD*)0x0040407F) = (DWORD)0x0054AB20;
-		*((DWORD*)0x004044C1) = (DWORD)0x0054AB20;
+		*((DWORD*)0x00404017) = (DWORD)0x0054AB20; // g_MPBattleListItems
+		*((DWORD*)0x00404078) = (DWORD)0x0054AB20; // g_MPBattleListItems
+		*((DWORD*)0x0040407F) = (DWORD)0x0054AB20; // g_MPBattleListItems
+		*((DWORD*)0x004044C1) = (DWORD)0x0054AB20; // g_MPBattleListItems
 	}
 }

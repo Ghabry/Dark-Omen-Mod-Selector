@@ -18,19 +18,19 @@ namespace xslots
 		};
 		union{ // note for portaits the loaded_index points to a HEAD struct in the file heads.db
 			struct{	
-				WORD loaded_index_sprites; // index in array originally pointed at by dword_526D24
-				WORD loaded_index_banners; // index in array originally pointed at by dword_526D2C
+				WORD loaded_index_sprites; // index in array originally pointed at by g_SpriteHandles (0x00526D24)
+				WORD loaded_index_banners; // index in array originally pointed at by g_ScreenSpriteIcons (0x00526D2C)
 			};
 			DWORD loaded_index;
 		};
 	};
 
-	FUNC( sub_004338D0, 0x004338D0, void, __cdecl, ( DWORD, DWORD, DWORD, DWORD, DWORD, DWORD ) );
-	FUNC( sub_00435340, 0x00435340, void, __cdecl, ( DWORD dx_something, DWORD, void* loaded_ban_ptr, DWORD, DWORD, DWORD, DWORD, DWORD ) );
-	FUNC( LoadSprite, 0x00448500, void, __cdecl, ( DWORD dx_something, DWORD unused, char* szPath, void* loaded_spr_ptr ) );
-	FUNC( LoadBanner, 0x00434B80, void, __cdecl, ( DWORD, char* szPath, void* loaded_spr_ptr, DWORD, DWORD, DWORD ) );
-	FUNC( GetGameDirStr, 0x0048A010, char*, __cdecl, ( char* szPath ) );
-	FUNC( Portraits_MakeList, 0x004018A0, void, __cdecl, ( DWORD* ) );
+	FUNC( ImgCache_Create, 0x004338D0, void, __cdecl, ( DWORD, DWORD, DWORD, DWORD, DWORD, DWORD ) );
+	FUNC( ImgCache_AddIconFrames, 0x00435340, void, __cdecl, ( DWORD dx_something, DWORD, void* loaded_ban_ptr, DWORD, DWORD, DWORD, DWORD, DWORD ) );
+	FUNC( SpriteType_Load, 0x00448500, void, __cdecl, ( DWORD dx_something, DWORD unused, char* szPath, void* loaded_spr_ptr ) );
+	FUNC( IconType_Load, 0x00434B80, void, __cdecl, ( DWORD, char* szPath, void* loaded_spr_ptr, DWORD, DWORD, DWORD ) );
+	FUNC( replacePath, 0x0048A010, char*, __cdecl, ( char* szPath ) );
+	FUNC( Heads_BuildBattleSlotSetup, 0x004018A0, void, __cdecl, ( DWORD* ) );
 	FUNC( memset, 0x004B07C0, void*, __cdecl, ( void* buffer, int ch, size_t count ) );
 	FUNC( memcpy, 0x004AFCB0, void*, __cdecl, ( void *to, const void *from, size_t count ) );
 
@@ -50,16 +50,16 @@ namespace xslots
 	const DWORD X_BANNER_LAST =		559; // BT
 	const DWORD X_PORTRAIT_FIRST =	560; // PT
 	const DWORD X_PORTRAIT_LAST =	659; // PT
-	SPRITE_SLOT SpriteTable[ 660 ]; // replaces table at 004CEB50
-	WORD offset_table[ 460 ]; // replaces the table at 004EBC88 
-	void* Loaded_Sprite_Array[ 660 ]; // replaces the dynamically allocated array pointed to by dword_526D24 
-	void* Loaded_Banner_Array[ 660 ]; // replaces the dynamically allocated array pointed to by ...
-	WORD Loaded_Portrait_Array[ 128 ]; // replaces the dynamically allocated array pointed to by dword_00533B54
+	SPRITE_SLOT SpriteTable[ 660 ]; // replaces g_SpriteTypeTable at 004CEB50
+	WORD offset_table[ 460 ]; // replaces g_AnimScriptIndex at 004EBC88 
+	void* Loaded_Sprite_Array[ 660 ]; // replaces the dynamically allocated array pointed to by g_SpriteHandles (0x00526D24) 
+	void* Loaded_Banner_Array[ 660 ]; // replaces the dynamically allocated array pointed to by g_ScreenSpriteIcons (0x00526D2C)
+	WORD Loaded_Portrait_Array[ 128 ]; // replaces the dynamically allocated array pointed to by g_HeadSpeakerMap (0x00533B54)
 	void* heads_db;
 
 	const DWORD X_NAME_FIRST = 80;
 	const DWORD X_NAME_LAST = 179;
-	char* unit_name[ 180 ]; // replaces table at 0x004E2640
+	char* unit_name[ 180 ]; // replaces g_UnitNames at 0x004E2640
 	char x_names[100][64];
 
 	const DWORD X_BOOK_FIRST = 80;
@@ -69,30 +69,30 @@ namespace xslots
 	char* troop_book_unit_desc[ 180 ]; // replaces table at 0x004E2780
 	char  troop_book_banner_index[ 180 ]; // replaces table at 0x004C0BC0
 
-	DWORD __cdecl GetType( DWORD index ){ return SpriteTable[index].type_id; } // replaces sub_4184B0
-	DWORD __cdecl AddRef( DWORD index ){ return SpriteTable[index].ref_count++; } // replaces sub_4184D0
-	void __cdecl ZeroRef(){ for( int i = 0; i < _countof( SpriteTable ); i++ ) SpriteTable[i].ref_count = 0; } // replaces sub_418510
-	DWORD __cdecl GetLoadedIndex( DWORD index ){ return SpriteTable[index].loaded_index; } // replaces sub_418540
-	DWORD __cdecl Release( DWORD index ) // // replaces sub_4184F0
+	DWORD __cdecl GetType( DWORD index ){ return SpriteTable[index].type_id; } // replaces SpriteType_GetKind (0x004184B0)
+	DWORD __cdecl AddRef( DWORD index ){ return SpriteTable[index].ref_count++; } // replaces SpriteType_AddRef (0x004184D0)
+	void __cdecl ZeroRef(){ for( int i = 0; i < _countof( SpriteTable ); i++ ) SpriteTable[i].ref_count = 0; } // replaces SpriteTypes_ReleaseAll (0x00418510)
+	DWORD __cdecl GetLoadedIndex( DWORD index ){ return SpriteTable[index].loaded_index; } // replaces SpriteType_GetHandle (0x00418540)
+	DWORD __cdecl Release( DWORD index ) // replaces SpriteType_Release (0x004184F0)
 	{
 		if( SpriteTable[index].ref_count != 0 ) SpriteTable[index].ref_count--;
 		return SpriteTable[index].ref_count;
 	}
 
-	void __cdecl ReferencedPortraits( DWORD* arg0 ){ // replaces sub_4018A0
+	void __cdecl ReferencedPortraits( DWORD* arg0 ){ // replaces the calls to Heads_BuildBattleSlotSetup (0x004018A0)
 		if( *arg0 == 0 ){
-			Portraits_MakeList( arg0 );	// call original
-			int count = *((DWORD*)0x005014FC);
+			Heads_BuildBattleSlotSetup( arg0 );	// call original
+			int count = *((DWORD*)0x005014FC); // g_BattleHeadSlotSetup.headCount
 			for( int i = X_PORTRAIT_FIRST; i <= X_PORTRAIT_LAST; i++ ){
 				if( SpriteTable[i].ref_count != 0 ){ // if used then add to table
-					*((DWORD*)(0x00501500 + count++ * 8)) = SpriteTable[i].loaded_index;
+					*((DWORD*)(0x00501500 + count++ * 8)) /* g_BattleHeadSlotSetup.heads[] */ = SpriteTable[i].loaded_index;
 				}
 			}
 			*((DWORD*)0x005014FC) = count;
 		}
 	}
 
-	void PortraitInit(){ // replaces sub_41EB40
+	void PortraitInit(){ // replaces the call to Heads_LoadDB (0x0041EB40)
 		// init new portraits in sprite table
 		// note: game crashes for id > 0x7F
 		int id = 0x3F; // entry index in heads.db
@@ -102,18 +102,18 @@ namespace xslots
 
 		memset( Loaded_Portrait_Array, 0xFF, sizeof(Loaded_Portrait_Array) );
 		
-		char* fname = GetGameDirStr( "[PORTRAIT]\\script\\heads.db" );
+		char* fname = replacePath( "[PORTRAIT]\\script\\heads.db" );
 		heads_db = ReadInFile( fname );
 
-		*((DWORD*)0x00533B54) = (DWORD) &Loaded_Portrait_Array;
-		*((BYTE*)0x004D5BD4) = 1; // g_IsPortraitInit
-		*((DWORD*)0x00533B28) = ((DWORD)heads_db) + 1;
-		*((DWORD*)0x004D5BC8) = 0; // timer
+		*((DWORD*)0x00533B54) = (DWORD) &Loaded_Portrait_Array; // g_HeadSpeakerMap
+		*((BYTE*)0x004D5BD4) = 1; // g_HeadsDBLoaded
+		*((DWORD*)0x00533B28) = ((DWORD)heads_db) + 1; // g_HeadsDB
+		*((DWORD*)0x004D5BC8) = 0; // g_HeadsLastTickTime
 	}
 
-	void PortraitShutdown(){ // replaces sub_41EC00
-		*((BYTE*)0x004D5BD4) = 0; // g_IsPortraitInit
-		*((DWORD*)0x00533B54) = 0; // &Loaded_Portrait_Array
+	void PortraitShutdown(){ // replaces the call to Heads_FreeDB (0x0041EC00)
+		*((BYTE*)0x004D5BD4) = 0; // g_HeadsDBLoaded
+		*((DWORD*)0x00533B54) = 0; // g_HeadSpeakerMap (&Loaded_Portrait_Array)
 		if( heads_db != NULL ){
 			VirtualFree( heads_db, 0, MEM_RELEASE );
 			heads_db = NULL;
@@ -121,7 +121,7 @@ namespace xslots
 	}
 
 
-	void __cdecl LoadedSpriteArrayUnloaded( ){ // replaces sub_42B600
+	void __cdecl LoadedSpriteArrayUnloaded( ){ // replaces Sprites_FreeTable (0x0042B600)
 		for( int i = 0; i < _countof(SpriteTable); i++ ){
 			// portraits have a hard-coded loaded_index... so skip them
 			if( i == PORTRAIT_FIRST ){ i = PORTRAIT_LAST; continue; }
@@ -130,15 +130,15 @@ namespace xslots
 		}
 	}
 
-	void __cdecl LoadReferencedSprites() { // replaces sub_42B510
+	void __cdecl LoadReferencedSprites() { // replaces Sprites_LoadTable (0x0042B510)
 		memset( Loaded_Sprite_Array, 0, sizeof( Loaded_Sprite_Array ) );
 		int loaded_count = 0;
 		
 		for( int i = SPRITE_FIRST; i <= SPRITE_LAST; i++ ){
 			if( SpriteTable[i].ref_count != 0 ){ // load sprite if used
 				char szPath[MAX_PATH];
-				wsprintfA( szPath, GetGameDirStr( "[SPRITES]\\%s.spr" ), SpriteTable[i].name );				
-				LoadSprite( *((DWORD*)0x005014BC), 0, szPath, &(Loaded_Sprite_Array[loaded_count]) );
+				wsprintfA( szPath, replacePath( "[SPRITES]\\%s.spr" ), SpriteTable[i].name );				
+				SpriteType_Load( *((DWORD*)0x005014BC), 0, szPath, &(Loaded_Sprite_Array[loaded_count]) );
 				if( Loaded_Sprite_Array[loaded_count] != 0 ){
 					SpriteTable[i].loaded_index_sprites = (WORD) loaded_count;
 					loaded_count++;
@@ -148,8 +148,8 @@ namespace xslots
 		for( int i = X_SPRITE_FIRST; i <= X_SPRITE_LAST; i++ ){
 			if( SpriteTable[i].ref_count != 0 ){ // load sprite if used
 				char szPath[MAX_PATH];
-				wsprintfA( szPath, GetGameDirStr( "[SPRITES]\\%s.spr" ), SpriteTable[i].name );				
-				LoadSprite( *((DWORD*)0x005014BC), 0, szPath, &(Loaded_Sprite_Array[loaded_count]) );
+				wsprintfA( szPath, replacePath( "[SPRITES]\\%s.spr" ), SpriteTable[i].name );				
+				SpriteType_Load( *((DWORD*)0x005014BC), 0, szPath, &(Loaded_Sprite_Array[loaded_count]) );
 				if( Loaded_Sprite_Array[loaded_count] != 0 ){
 					SpriteTable[i].loaded_index_sprites = (WORD) loaded_count;
 					loaded_count++;
@@ -157,22 +157,22 @@ namespace xslots
 			}
 		}
 
-		*((DWORD*)0x00502AF4) = 0x0042B430; // as per original, set function pointer 
+		*((DWORD*)0x00502AF4) = 0x0042B430; // as per original: g_SpriteProjectCb = Sprite_ReportScreenRect 
 	}
 
-	void __cdecl LoadReferencedBanners(){ // replaces sub_42B9E0
+	void __cdecl LoadReferencedBanners(){ // replaces Sprites_LoadBannerSheets (0x0042B9E0)
 		char szPath[MAX_PATH];
 		memset( Loaded_Banner_Array, 0, sizeof( Loaded_Banner_Array ) );
-		sub_004338D0( *((DWORD*)0x005014BC), 0xA0, 0x004D6EC0, 8, 0x00526D20, (*((DWORD*)0x00501AAC) & 0x10) );
+		ImgCache_Create( *((DWORD*)0x005014BC), 0xA0, 0x004D6EC0, 8, 0x00526D20, (*((DWORD*)0x00501AAC) & 0x10) ); // ImgCache_Create( DAT_005014bc, 0xA0, DAT_004d6ec0, 8, &g_ScreenSpriteCache, g_SceneRenderFlags & 0x10 )
 		int loaded_count = 0;
 		for( int i = BANNER_FIRST; i <= BANNER_LAST; i++ ){
 			if( SpriteTable[i].ref_count != 0 ){ // load banner if used
 				wsprintfA( szPath, "[BANNERS]\\%s.spr", SpriteTable[i].name );
-				LoadBanner( *((DWORD*)0x00526D20), szPath, &Loaded_Banner_Array[loaded_count], 1, 1, (*((DWORD*)0x00501AAC) & 0x10) );
+				IconType_Load( *((DWORD*)0x00526D20), szPath, &Loaded_Banner_Array[loaded_count], 1, 1, (*((DWORD*)0x00501AAC) & 0x10) );
 				if( Loaded_Banner_Array[loaded_count] != 0 )
 				{
-					sub_00435340( *((DWORD*)0x005014BC), 4, Loaded_Banner_Array[loaded_count], *((DWORD*)0x00526D20), 0, 0, 4, 0 );
-					sub_00435340( *((DWORD*)0x005014BC), 0, Loaded_Banner_Array[loaded_count], *((DWORD*)0x00526D20), 1, 1, 4, 0 );
+					ImgCache_AddIconFrames( *((DWORD*)0x005014BC), 4, Loaded_Banner_Array[loaded_count], *((DWORD*)0x00526D20), 0, 0, 4, 0 );
+					ImgCache_AddIconFrames( *((DWORD*)0x005014BC), 0, Loaded_Banner_Array[loaded_count], *((DWORD*)0x00526D20), 1, 1, 4, 0 );
 					SpriteTable[i].loaded_index_banners = (WORD)loaded_count;
 					loaded_count++;
 				}
@@ -181,11 +181,11 @@ namespace xslots
 		for( int i = X_BANNER_FIRST; i <= X_BANNER_LAST; i++ ){
 			if( SpriteTable[i].ref_count != 0 ){ // load banner if used
 				wsprintfA( szPath, "[BANNERS]\\%s.spr", SpriteTable[i].name );
-				LoadBanner( *((DWORD*)0x00526D20), szPath, &Loaded_Banner_Array[loaded_count], 1, 1, (*((DWORD*)0x00501AAC) & 0x10) );
+				IconType_Load( *((DWORD*)0x00526D20), szPath, &Loaded_Banner_Array[loaded_count], 1, 1, (*((DWORD*)0x00501AAC) & 0x10) );
 				if( Loaded_Banner_Array[loaded_count] != 0 )
 				{
-					sub_00435340( *((DWORD*)0x005014BC), 4, Loaded_Banner_Array[loaded_count], *((DWORD*)0x00526D20), 0, 0, 4, 0 );
-					sub_00435340( *((DWORD*)0x005014BC), 0, Loaded_Banner_Array[loaded_count], *((DWORD*)0x00526D20), 1, 1, 4, 0 );
+					ImgCache_AddIconFrames( *((DWORD*)0x005014BC), 4, Loaded_Banner_Array[loaded_count], *((DWORD*)0x00526D20), 0, 0, 4, 0 );
+					ImgCache_AddIconFrames( *((DWORD*)0x005014BC), 0, Loaded_Banner_Array[loaded_count], *((DWORD*)0x00526D20), 1, 1, 4, 0 );
 					SpriteTable[i].loaded_index_banners = (WORD)loaded_count;
 					loaded_count++;
 				}
@@ -195,24 +195,24 @@ namespace xslots
 		// load HUD
 		wsprintfA( szPath, "[SPRITES]\\%s.spr", SpriteTable[HUD].name );
 		*((DWORD*)0x00526D28) = loaded_count;
-		LoadBanner( *((DWORD*)0x00526D20), szPath, &Loaded_Banner_Array[loaded_count], 1, 1, (*((DWORD*)0x00501AAC) & 0x10) );
+		IconType_Load( *((DWORD*)0x00526D20), szPath, &Loaded_Banner_Array[loaded_count], 1, 1, (*((DWORD*)0x00501AAC) & 0x10) );
 		if( Loaded_Banner_Array[loaded_count] != 0 ){
-			sub_00435340( *((DWORD*)0x005014BC), 4, Loaded_Banner_Array[loaded_count], *((DWORD*)0x00526D20), 0x00, 0x00, 4, 0 );
-			sub_00435340( *((DWORD*)0x005014BC), 1, Loaded_Banner_Array[loaded_count], *((DWORD*)0x00526D20), 0x00, 0x01, 4, 0 );
-			sub_00435340( *((DWORD*)0x005014BC), 1, Loaded_Banner_Array[loaded_count], *((DWORD*)0x00526D20), 0x31, 0x31, 4, 0 );
-			sub_00435340( *((DWORD*)0x005014BC), 2, Loaded_Banner_Array[loaded_count], *((DWORD*)0x00526D20), 0x04, 0x23, 4, 0 );
-			sub_00435340( *((DWORD*)0x005014BC), 6, Loaded_Banner_Array[loaded_count], *((DWORD*)0x00526D20), 0x2C, 0x2F, 4, 0 );
-			sub_00435340( *((DWORD*)0x005014BC), 1, Loaded_Banner_Array[loaded_count], *((DWORD*)0x00526D20), 0x30, 0x30, 4, 0 );
-			sub_00435340( *((DWORD*)0x005014BC), 3, Loaded_Banner_Array[loaded_count], *((DWORD*)0x00526D20), 0x50, 0x67, 4, 0 );
-			sub_00435340( *((DWORD*)0x005014BC), 5, Loaded_Banner_Array[loaded_count], *((DWORD*)0x00526D20), 0x68, 0x71, 4, 0 );
-			sub_00435340( *((DWORD*)0x005014BC), 7, Loaded_Banner_Array[loaded_count], *((DWORD*)0x00526D20), 0x32, 0x40, 4, 0 );
+			ImgCache_AddIconFrames( *((DWORD*)0x005014BC), 4, Loaded_Banner_Array[loaded_count], *((DWORD*)0x00526D20), 0x00, 0x00, 4, 0 );
+			ImgCache_AddIconFrames( *((DWORD*)0x005014BC), 1, Loaded_Banner_Array[loaded_count], *((DWORD*)0x00526D20), 0x00, 0x01, 4, 0 );
+			ImgCache_AddIconFrames( *((DWORD*)0x005014BC), 1, Loaded_Banner_Array[loaded_count], *((DWORD*)0x00526D20), 0x31, 0x31, 4, 0 );
+			ImgCache_AddIconFrames( *((DWORD*)0x005014BC), 2, Loaded_Banner_Array[loaded_count], *((DWORD*)0x00526D20), 0x04, 0x23, 4, 0 );
+			ImgCache_AddIconFrames( *((DWORD*)0x005014BC), 6, Loaded_Banner_Array[loaded_count], *((DWORD*)0x00526D20), 0x2C, 0x2F, 4, 0 );
+			ImgCache_AddIconFrames( *((DWORD*)0x005014BC), 1, Loaded_Banner_Array[loaded_count], *((DWORD*)0x00526D20), 0x30, 0x30, 4, 0 );
+			ImgCache_AddIconFrames( *((DWORD*)0x005014BC), 3, Loaded_Banner_Array[loaded_count], *((DWORD*)0x00526D20), 0x50, 0x67, 4, 0 );
+			ImgCache_AddIconFrames( *((DWORD*)0x005014BC), 5, Loaded_Banner_Array[loaded_count], *((DWORD*)0x00526D20), 0x68, 0x71, 4, 0 );
+			ImgCache_AddIconFrames( *((DWORD*)0x005014BC), 7, Loaded_Banner_Array[loaded_count], *((DWORD*)0x00526D20), 0x32, 0x40, 4, 0 );
 			SpriteTable[HUD].loaded_index_banners = (WORD)loaded_count;
 		}
 	}
 
 	void Load()
 	{
-		
+
 		// parse text file
 		std::string path = darkomen::modmenu::getCurrentModPath();
 
@@ -420,27 +420,27 @@ namespace xslots
 		HOOK_CALL( &ReferencedPortraits, 0x00401E21 );
 		HOOK_CALL( PortraitShutdown, 0x0042A3C6 );
 		HOOK_CALL( PortraitInit, 0x00428A1F );
-		*((BYTE*)0x0041EE08) = 0x7F; // override max head_db entries (0x3F)
+		*((BYTE*)0x0041EE08) = 0x7F; // Heads_LoadHead: override max head_db entries (0x3F)
 		*((BYTE*)0x0041EC9B) = 0x7F; // override max head_db entries (0x3F)
-		WRITE_JMP( GetType, 0x004184B0 );
-		WRITE_JMP( AddRef, 0x004184D0 );
-		WRITE_JMP( Release, 0x004184F0 );
-		WRITE_JMP( ZeroRef, 0x00418510 );
-		WRITE_JMP( GetLoadedIndex, 0x00418540 );
-		WRITE_JMP( LoadReferencedSprites, 0x0042B510 );
-		WRITE_JMP( LoadedSpriteArrayUnloaded, 0x0042B600 );
-		WRITE_JMP( LoadReferencedBanners, 0x0042B9E0 );
-		*((SPRITE_SLOT**)0x004018DF) = &SpriteTable[ PORTRAIT_FIRST ]; // sub_4018A0 ( PortraitsInit )
-		*((SPRITE_SLOT**)0x00401910) = &SpriteTable[ PORTRAIT_LAST ]; // sub_4018A0 ( PortraitsInit )
-		*((DWORD**)0x0041D3A5) = &(SpriteTable[0].loaded_index); // sub_41D360 ( WHMTG_SpeakNoWait )
-		*((DWORD**)0x0042459C) = &(SpriteTable[0].loaded_index); // sub_424530 ( ?? )
-		*((DWORD**)0x0042BD81) = &(SpriteTable[0].loaded_index); // sub_42BCC0 ( ?? )
-		*((DWORD**)0x0042BEDD) = &(SpriteTable[0].loaded_index); // sub_42BCC0 ( ?? )
-		*((DWORD**)0x0042E238) = &(SpriteTable[0].loaded_index); // sub_42E1E0 ( ?? )
-		*((DWORD**)0x0042B705) = &(SpriteTable[0].loaded_index); // sub_42B6A0 ( ?? )
-		*((WORD**) 0x0047FE01) = offset_table; // sub_47FDF0 ( get sprite type info by id...? )
-		*((DWORD*)0x00526D24) = (DWORD)&Loaded_Sprite_Array; 	
-		*((DWORD*)0x00526D2C) = (DWORD)&Loaded_Banner_Array;
+		WRITE_JMP( GetType, 0x004184B0 ); // SpriteType_GetKind
+		WRITE_JMP( AddRef, 0x004184D0 ); // SpriteType_AddRef
+		WRITE_JMP( Release, 0x004184F0 ); // SpriteType_Release
+		WRITE_JMP( ZeroRef, 0x00418510 ); // SpriteTypes_ReleaseAll
+		WRITE_JMP( GetLoadedIndex, 0x00418540 ); // SpriteType_GetHandle
+		WRITE_JMP( LoadReferencedSprites, 0x0042B510 ); // Sprites_LoadTable
+		WRITE_JMP( LoadedSpriteArrayUnloaded, 0x0042B600 ); // Sprites_FreeTable
+		WRITE_JMP( LoadReferencedBanners, 0x0042B9E0 ); // Sprites_LoadBannerSheets
+		*((SPRITE_SLOT**)0x004018DF) = &SpriteTable[ PORTRAIT_FIRST ]; // Heads_BuildBattleSlotSetup
+		*((SPRITE_SLOT**)0x00401910) = &SpriteTable[ PORTRAIT_LAST ]; // Heads_BuildBattleSlotSetup
+		*((DWORD**)0x0041D3A5) = &(SpriteTable[0].loaded_index); // WHMTG_SpeakNoWait
+		*((DWORD**)0x0042459C) = &(SpriteTable[0].loaded_index); // HUD_DrawUnitInfoLine
+		*((DWORD**)0x0042BD81) = &(SpriteTable[0].loaded_index); // Sprites_BuildScreenList
+		*((DWORD**)0x0042BEDD) = &(SpriteTable[0].loaded_index); // Sprites_BuildScreenList
+		*((DWORD**)0x0042E238) = &(SpriteTable[0].loaded_index); // Deploy_DrawReserveBanners
+		*((DWORD**)0x0042B705) = &(SpriteTable[0].loaded_index); // Sprites_BuildWorldList
+		*((WORD**) 0x0047FE01) = offset_table; // Anim_GetScript
+		*((DWORD*)0x00526D24) = (DWORD)&Loaded_Sprite_Array; // g_SpriteHandles 	
+		*((DWORD*)0x00526D2C) = (DWORD)&Loaded_Banner_Array; // g_ScreenSpriteIcons
 		*((DWORD*)0x00409F11) = (DWORD)troop_book_unit_pic;
 		*((DWORD*)0x00409F52) = (DWORD)troop_book_unit_pic; 
 		*((DWORD*)0x0040C0CC) = (DWORD)troop_book_unit_pic; 
@@ -486,10 +486,10 @@ namespace xslots
 
 	void Unload(){
 		
-		HOOK_CALL( 0x004018A0, 0x00401C8A ); // ReferencedPortraits
-		HOOK_CALL( 0x004018A0, 0x00401E21 ); // ReferencedPortraits
-		HOOK_CALL( 0x0041EC00, 0x0042A3C6 ); // PortraitShutdown
-		HOOK_CALL( 0x0041EB40, 0x00428A1F ); // PortraitInit
+		HOOK_CALL( 0x004018A0, 0x00401C8A ); // ReferencedPortraits -> Heads_BuildBattleSlotSetup
+		HOOK_CALL( 0x004018A0, 0x00401E21 ); // ReferencedPortraits -> Heads_BuildBattleSlotSetup
+		HOOK_CALL( 0x0041EC00, 0x0042A3C6 ); // PortraitShutdown -> Heads_FreeDB
+		HOOK_CALL( 0x0041EB40, 0x00428A1F ); // PortraitInit -> Heads_LoadDB
 		*((BYTE*)0x0041EE08) = 0x3F; // max head_db entries
 		*((BYTE*)0x0041EC9B) = 0x3F; // max head_db entries
 
@@ -501,15 +501,15 @@ namespace xslots
 		memcpy( (void*)0x0042B510, "\x81\xEC\x00\x01\x00", 5 ); 
 		memcpy( (void*)0x0042B600, "\xB8\x78\xEB\x4C\x00", 5 ); 
 		memcpy( (void*)0x0042B9E0, "\x81\xEC\x00\x01\x00", 5 );
-		*((DWORD*)0x004018DF) = 0x004CFBD0; // Portrait_First
-		*((DWORD*)0x00401910) = 0x004D09E8; // Portrait_Last
+		*((DWORD*)0x004018DF) = 0x004CFBD0; // Portrait_First (&g_SpriteTypeTable[96])
+		*((DWORD*)0x00401910) = 0x004D09E8; // Portrait_Last (&g_SpriteTypeTable[178])
 		*((DWORD*)0x0041D3A5) = 0x004CEB78; // &(SpriteTable[0].loaded_index)
 		*((DWORD*)0x0042459C) = 0x004CEB78; // &(SpriteTable[0].loaded_index)
 		*((DWORD*)0x0042BD81) = 0x004CEB78; // &(SpriteTable[0].loaded_index)
 		*((DWORD*)0x0042BEDD) = 0x004CEB78; // &(SpriteTable[0].loaded_index)
 		*((DWORD*)0x0042E238) = 0x004CEB78; // &(SpriteTable[0].loaded_index)
 		*((DWORD*)0x0042B705) = 0x004CEB78; // &(SpriteTable[0].loaded_index)
-		*((DWORD*)0x0047FE01) = 0x004EBC88; // offset_table
+		*((DWORD*)0x0047FE01) = 0x004EBC88; // offset_table (g_AnimScriptIndex)
 		*((DWORD*)0x00526D24) = 0; // Loaded_Sprite_Array 	
 		*((DWORD*)0x00526D2C) = 0; // Loaded_Banner_Array
 		*((DWORD*)0x00409F11) = 0x004C0940; // troop_book_unit_pic

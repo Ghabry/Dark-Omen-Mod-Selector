@@ -17,7 +17,7 @@ typedef int (*drawBitmap_t)(void* handle, int x, int y, int a4, int a5, char* bi
 typedef int (*drawText_t) (void* handle, int x, int y, int a4, int a5, void* font, char* text);
 typedef void* (*drawSprite_t)(void* handle, int x, int y, int a4, int a5, void* hMenu, int spriteNum);
 typedef char* (*convertPathString_t)(char* input);
-typedef int (*multiplayerMessage_t)(int a1, int a2, char* text);
+typedef int (*Net_ShowMessage_t)(int a1, int a2, char* text);
 typedef void (*noarg_t)();
 
 /*drawBitmap_t drawBitmap_orig = (drawBitmap_t)0x485230;
@@ -25,8 +25,7 @@ drawText_t drawText_orig = (drawText_t)0x4855A0;
 drawSprite_t drawSprite_orig = (drawSprite_t)0x485130;
 setTooltip_t setTooltip_orig = (setTooltip_t)0x4863A0;*/
 convertPathString_t convertPathString_orig = (convertPathString_t)0x48A010;
-multiplayerMessage_t multiplayerMessage_orig = (multiplayerMessage_t)0x423020;
-noarg_t testFunc_orig = (noarg_t)0x414C39;
+Net_ShowMessage_t Net_ShowMessage_orig = (Net_ShowMessage_t)0x423020;
 
 char* convertPathString(char* input) {
 	char* result = convertPathString_orig(input);
@@ -42,7 +41,7 @@ void applyHooks()
 	//darkomen::ctl::applyHooksCTL();
 	darkomen::detour::init();
 	darkomen::modmenu::applyHooks();
-	
+
 	dgvoodoo::Load();
 	armytmp::Load();
 	camera_elevation::Load();

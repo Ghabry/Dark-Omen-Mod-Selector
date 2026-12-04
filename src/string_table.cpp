@@ -3,11 +3,11 @@
 namespace string_table
 {
 
-	char* item_name[ 0x40 ]; // replaces table at 0x004E28C0
-	char* item_desc[ 0x3A ]; // replaces table at 0x004E29C0
-	char* battle_result[ 0x3A ]; // replaces table at 0x004E2AA8
+	char* item_name[ 0x40 ]; // replaces g_ItemNames at 0x004E28C0
+	char* item_desc[ 0x3A ]; // replaces table at 0x004E29C0 (Ghidra: g_ItemNames[64], array overlaps)
+	char* battle_result[ 0x3A ]; // replaces DebriefTextTable at 0x004E2AA8
 	char* mp_army_name[ 0x1F ]; // replaces table at 0x004E2B90
-	char* objectives[ 0x35 ];	// replaces table at 0x004E2C0C
+	char* objectives[ 0x35 ];	// replaces &g_ObjectiveDebriefText[1] at 0x004E2C0C
 	char* tip_of_the_day[ 0x3A ]; // replaces table at 0x004E2CE0 
 
 
