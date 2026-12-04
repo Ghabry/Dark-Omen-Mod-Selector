@@ -35,6 +35,7 @@ set(DARKPATCH_SOURCES
 	src/string_table.cpp
 	src/util.cpp
 	src/whmtg.cpp
+	src/wide_assets.cpp
 	src/xslots.cpp
 )
 

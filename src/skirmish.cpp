@@ -13,6 +13,7 @@
 #include "detour.h"
 #include "functions.h"
 #include "modmenu.h"
+#include "wide_assets.h"
 #include <cstdio>
 #include <cstring>
 #include <algorithm>
@@ -586,9 +587,11 @@ namespace skirmish
 		DWORD bits = 0;
 		int height = 0;
 
-		bool load(const char* alias)
+		// A 640x480 picture of Graphics\Pictures, the mod's copy first. Not through [PICTURES], which dofix
+		// widescreen maps to the 1280x720 pictures.
+		bool load(const char* name)
 		{
-			std::string path = darkomen::modmenu::redirectFileToMod(replacePath_orig(alias));
+			std::string path = darkomen::modmenu::redirectFileToMod(darkomen::modmenu::darkomenPath + "\\Graphics\\Pictures\\" + name);
 			FILE* f = fopen(path.c_str(), "rb");
 			if (!f)
 				return false;
@@ -634,7 +637,7 @@ namespace skirmish
 	{
 		Bitmap8 host;
 		Bitmap8 stone;
-		if (!host.load("[PICTURES]\\mp_host.bmp") || !stone.load("[PICTURES]\\mapbord.bmp"))
+		if (!host.load("mp_host.bmp") || !stone.load("mapbord.bmp"))
 		{
 			trace("Skirmish: cannot read mp_host.bmp or mapbord.bmp");
 			return "";
@@ -770,11 +773,22 @@ namespace skirmish
 		DWORD len = GetTempPathA(sizeof(temp), temp);
 		if (len == 0 || len > 200)
 			return "";
+		// Widescreen: on the 1280x720 MP_HOST.BMP, centred where dofix moves the screen's elements
+		std::vector<BYTE>* result = &host.file;
+		std::vector<BYTE> wide;
+		if (wide_assets::isWidescreen())
+		{
+			std::string widePath = darkomen::modmenu::redirectFileToMod(replacePath_orig("[PICTURES]\\mp_host.bmp"));
+			if (wide_assets::compositeOnto(widePath, host.file, wide))
+				result = &wide;
+			else
+				trace("Skirmish: cannot composite the backdrop onto %s", widePath.c_str());
+		}
 		std::string path = std::string(temp) + "darkomen_skirmish.bmp";
 		FILE* f = fopen(path.c_str(), "wb");
 		if (!f)
 			return "";
-		bool ok = fwrite(&host.file[0], 1, host.file.size(), f) == host.file.size();
+		bool ok = fwrite(&(*result)[0], 1, result->size(), f) == result->size();
 		fclose(f);
 		return ok ? path : "";
 	}
@@ -786,6 +800,7 @@ namespace skirmish
 	// Element ids: lists 10 (player), 11 (computer), 12 (battle), race buttons 30-32 (player) and
 	// 33-35 (computer), FIGHT label 2 / hotspot 3, BACK label 4 / hotspot 5.
 	std::vector<MapInfo> skirmishMaps;
+	bool skirmishBackdropWide = false;
 	std::vector<ArmyInfo> skirmishArmies;
 	std::vector<int> skirmishShown[2];   // indices into skirmishArmies of the listed armies of each side
 	int skirmishRace[2] = { 0, 1 };      // player Empire, computer Greenskins
@@ -883,8 +898,13 @@ namespace skirmish
 			menubutSprite = openSpriteFile_orig("[BOOKS]\\Menubut.spr");
 		if (!hilightSprite)
 			hilightSprite = openSpriteFile_orig("[BOOKS]\\hilight.spr");
-		if (skirmishBackdrop.empty())
+		// Built once per display mode (the dofix options can switch widescreen while the game runs)
+		bool wide = wide_assets::isWidescreen();
+		if (skirmishBackdrop.empty() || wide != skirmishBackdropWide)
+		{
 			skirmishBackdrop = buildBackdrop();
+			skirmishBackdropWide = wide;
+		}
 		skirmishMaps = listMaps();
 		skirmishArmies = listArmies();
 

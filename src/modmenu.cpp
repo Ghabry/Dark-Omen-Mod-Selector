@@ -7,6 +7,7 @@
 #include "config.h"
 #include "skirmish.h"
 #include "replay.h"
+#include "wide_assets.h"
 
 namespace darkomen {
 namespace modmenu {
@@ -600,6 +601,12 @@ namespace modmenu {
 			hTemplateFile);
 		if (handle == INVALID_HANDLE_VALUE)
 		{
+			// dofix widescreen: a file of a Wide* folder that the mod only has in the normal folder
+			handle = wide_assets::open(fileName, newPath, dwDesiredAccess, dwShareMode, lpSecurityAttributes,
+				dwCreationDisposition, dwFlagsAndAttributes, hTemplateFile);
+			if (handle != INVALID_HANDLE_VALUE)
+				return handle;
+
 			// The file does not exist in the mod directory, open the original
 			// file instead
 			return createFile_orig(lpFileName, dwDesiredAccess, dwShareMode,
