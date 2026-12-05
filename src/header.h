@@ -97,6 +97,9 @@ namespace active_pause
 {
 	void Load();
 	void Unload();
+
+	// True while the player has paused the battle in a recorded battle
+	bool isRecordedPause();
 }
 
 namespace camera_wasd

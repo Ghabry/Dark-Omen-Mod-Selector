@@ -24,6 +24,7 @@
 #include "detour.h"
 #include "functions.h"
 #include "modmenu.h"
+#include "battle_text.h"
 #include <cstdio>
 #include <cstring>
 #include <algorithm>
@@ -281,6 +282,7 @@ namespace replay
 		DWORD prevMs = 0;
 		bool keyWasDown = false;
 		bool abortKeyWasDown = false;
+		bool battleFrozen = false; // a recorded pause or overhead map freezes the battle
 	};
 
 	struct SavedCampaign
@@ -994,6 +996,7 @@ namespace replay
 		player.prevMs = 0;
 		player.keyWasDown = true; // F8 or F9 still held from the menu does not count
 		player.abortKeyWasDown = true;
+		player.battleFrozen = false;
 
 		char text[96];
 		snprintf(text, sizeof(text), "REPLAY %s %.16s", player.battle.c_str(), player.header.date);
@@ -1287,13 +1290,16 @@ namespace replay
 		return yaw;
 	}
 
-	// The simulation gate "overhead map closed or multiplayer": the overhead map pauses a single-player battle
+	// Battle_ProcessCommands skips the battle tick while the overhead map is open, in single player only.
+	// The active pause of a recorded battle uses the same check, so it is recorded and replayed like the overhead map.
 	int __cdecl overheadGateHook(int flag)
 	{
 		int v = View_TestFlag(flag);
 		int tick = g_NetCurrentTick;
 		if (recorder.active)
 		{
+			if (active_pause::isRecordedPause())
+				v = flag;
 			int open = v ? 1 : 0;
 			if (open != recorder.lastOverhead)
 			{
@@ -1305,6 +1311,7 @@ namespace replay
 		{
 			const TrackRec* g = lastAtOrBefore(player.overhead, player.nextOverhead, tick);
 			v = (g && g->value) ? flag : 0;
+			player.battleFrozen = v != 0;
 		}
 		return v;
 	}
@@ -1457,6 +1464,23 @@ namespace replay
 		return player.inReplay;
 	}
 
+	bool isRecording()
+	{
+		return recorder.active;
+	}
+
+	bool isReplayPaused()
+	{
+		return player.session && player.battleFrozen;
+	}
+
+	// A recorded pause shows PAUSE as in the recorded battle, whether or not ActivePause is on
+	void drawReplayPause()
+	{
+		if (isReplayPaused())
+			battle_text::drawCentered("PAUSE", battle_text::pauseY);
+	}
+
 	void Load()
 	{
 		if (loaded)
@@ -1477,6 +1501,7 @@ namespace replay
 		else
 			trace("Replay: Net_Init callback table does not match, history-full fix skipped");
 		runtime_loop::add(runtimeLoopWrapper);
+		battle_text::addDrawer(drawReplayPause);
 		darkomen::detour::hook(MindNet_SendGameCommand_orig, sendGameCommandHook, "MindNet_SendGameCommand");
 		darkomen::detour::hook(MapItem_OnSpriteRect_orig, mapItemOnSpriteRectHook, "MapItem_OnSpriteRect");
 		loaded = true;

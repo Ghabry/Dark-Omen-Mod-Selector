@@ -5,6 +5,7 @@
 #include "header.h"
 #include "detour.h"
 #include "functions.h"
+#include "replay.h"
 #include "battle_text.h"
 
 namespace active_pause
@@ -20,6 +21,7 @@ namespace active_pause
 	const int dikP = 0x19;
 	const int dikPause = 0xC5;
 	int* const g_NetOffline = (int*)0x4D5E50; // 1 = single player without network or replay log
+	int* const g_IsSinglePlayer = (int*)0x526DF0; // also 1 in the local session of a recorded battle
 	using BattleTick_t = int (*)(int status, int arg);
 
 	const char pauseText[] = "PAUSE";
@@ -29,6 +31,7 @@ namespace active_pause
 	bool paused = false;
 	bool inCombat = false;
 	bool keyWasDown = false;
+	bool recorded = false; // the battle is recorded, the pause freezes it the way the overhead map does
 
 	void writeCallTarget(DWORD call, DWORD target)
 	{
@@ -43,11 +46,12 @@ namespace active_pause
 	{
 		// the game passes the status as a 16-bit value, the upper half of the argument is garbage
 		int status16 = (short)status;
-		// Pausing a network or logged battle would desynchronise it, and outside combat a pause makes no sense
-		inCombat = (status16 == statusCombat && *g_NetOffline == 1);
+		// Pausing a network battle or a replay would desynchronise it, and outside combat a pause makes no sense
+		recorded = *g_NetOffline != 1 && *g_IsSinglePlayer == 1 && replay::isRecording();
+		inCombat = status16 == statusCombat && (*g_NetOffline == 1 || recorded);
 		if (!inCombat)
 			paused = false;
-		if (paused)
+		if (paused && !recorded)
 			return 0;
 		return reinterpret_cast<BattleTick_t>(battleTick)(status, arg);
 	}
@@ -68,6 +72,11 @@ namespace active_pause
 
 		if (paused)
 			battle_text::drawCentered(pauseText, battle_text::pauseY);
+	}
+
+	bool isRecordedPause()
+	{
+		return loaded && paused && recorded && inCombat;
 	}
 
 	void Load()

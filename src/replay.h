@@ -38,6 +38,12 @@ namespace replay
 	// True from startReplay until the replay has ended
 	bool isReplayActive();
 
+	// True while a battle is being recorded
+	bool isRecording();
+
+	// True while a recorded active pause or overhead map freezes the battle in a replay
+	bool isReplayPaused();
+
 	// Mod Selector screen SCREEN_REPLAY: the list of recordings with PLAY and BACK
 	void buildScreen();
 
