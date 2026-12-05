@@ -100,6 +100,7 @@ namespace modmenu {
 		// Always clickable because Settings works without a Mods folder
 		addLabelEventHandler_orig(scene, 320 - width / 2, 390 - height, 13, 12288, width, height, 2, mainMenuTextFieldHovered_orig, selectModClicked, 0, 0, 12);
 		hookOptionStateCall(); // not in DllMain: dofix.dll patches the exe after it
+		crash_dump::Load();
 		config::applyPatches(); // picks up changes made in Settings
 		if (modHookFailed)
 		{

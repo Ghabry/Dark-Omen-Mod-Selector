@@ -152,6 +152,15 @@ namespace detour {
 		}
 	}
 
+	void traceRaw(const char* line)
+	{
+		if (traceEnabled)
+		{
+			fputs(line, traceFile);
+			fflush(traceFile);
+		}
+	}
+
 	void trace(const char* fmt, ...)
 	{
 		if (traceEnabled)

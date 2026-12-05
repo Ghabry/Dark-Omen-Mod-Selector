@@ -117,6 +117,12 @@ namespace book_stats
 	void Unload();
 }
 
+namespace crash_dump
+{
+	// Installs the crash handler. Safe to call repeatedly, it reinstalls itself if another module replaced it.
+	void Load();
+}
+
 // helpers.cpp
 char* ReadInFile( const char* szFileName );
 DWORD ReadOutWord( char* dst, DWORD dst_size, char* src, DWORD* src_bytes_read );

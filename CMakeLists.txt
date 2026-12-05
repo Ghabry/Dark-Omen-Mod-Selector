@@ -13,6 +13,7 @@ set(DARKPATCH_SOURCES
 	src/armytmp.cpp
 	src/camera_elevation.cpp
 	src/config.cpp
+	src/crash_dump.cpp
 	src/ctl.cpp
 	src/detour.cpp
 	src/dgvoodoo.cpp

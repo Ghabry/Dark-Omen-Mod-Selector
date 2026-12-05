@@ -38,6 +38,9 @@ namespace detour {
 	void init();
 	void trace(const char* fmt, ...);
 
+	// Writes a finished line to trace.txt and flushes it. Uses no heap memory, so it is safe in a crash handler.
+	void traceRaw(const char* line);
+
 	/**
 	 * Hooks a Win32 API. `orig` is first set to the export from GetProcAddress: &CreateFileA in this DLL is the
 	 * address of its own import stub (jmp [__imp_CreateFileA]), and a hook there only catches this DLL's calls.
