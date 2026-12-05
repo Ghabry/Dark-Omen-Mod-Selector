@@ -19,6 +19,7 @@
 
 #include "header.h"
 #include "replay.h"
+#include "replay_internal.h"
 #include "skirmish.h"
 #include "runtime_loop.h"
 #include "detour.h"
@@ -55,10 +56,6 @@ namespace replay
 	DATA(g_NetCurrentTick, int, 0x4D5E70);
 	DATA(g_BattleInputActive, int, 0x4E33EC);
 	DATA(g_BattleRandSeed, DWORD, 0x567E4C);
-	DATA(g_BattleUnits, BYTE*, 0x567D94);
-	DATA(g_BattleUnitCapacity, int, 0x567D98);
-	DATA(g_Soldiers, BYTE*, 0x567DA4);
-	DATA(g_SoldiersCapacity, int, 0x567DA8);
 	DATA(g_MindServerFrame, int, 0x4F7540);
 	DATA(g_MindClientLastFrame, int, 0x4F7550);
 	DATA(g_MindClientTick, int, 0x4F7554);
@@ -75,16 +72,6 @@ namespace replay
 	const int dikSlowDown = 0x41;    // F7, also unused by the game
 	const int dikAbort = 0x43;       // F9, also unused by the game
 	const int maxSpeed = 16;
-	const DWORD armHeaderSize = 0xC0;
-	const DWORD armRegimentSize = 0xBC;
-	const int whmtgVarCount = 24;
-	const int noTick = (int)0x80000001;  // never a client tick, they start at -1
-	const int msPerTick = 66;            // MindNet_Client_RunTicks steps one tick per 66 ms
-	const int unitStateInterval = 5;     // ticks between two regiment state records, one server frame
-	const DWORD battleUnitSize = 0x628;
-	const DWORD soldierSize = 0x80;
-	const int maxSoldiersPerUnit = 32;
-	const DWORD plrVersion = 2;          // version 1 files (UNITS track always present) are still read
 
 	FUNC(Camera_GetYaw512, 0x427EC0, int, __cdecl, ());
 	FUNC(View_TestFlag, 0x4556B0, int, __cdecl, (int flag));
@@ -122,111 +109,9 @@ namespace replay
 	const DWORD overheadGateCall = 0x455920; // Battle_ProcessCommands: CALL View_TestFlag(0x40)
 	const DWORD historyFullImm = 0x4232DF;   // Net_Init: MOV [ESP+0x44], Net_OnHistoryFull
 
-#pragma pack(push, 1)
-	// .plr file: PlrHeader, army (armyBytes), tracks up to plgOffset, frame log (plgSize bytes) at the end
-	struct PlrHeader
-	{
-		char magic[4];          // "DOPR"
-		DWORD version;          // 1
-		DWORD headerSize;       // sizeof(PlrHeader)
-		char battle[64];        // WHMTG battle name, e.g. "B1_04"
-		char date[32];          // local time "2026-12-03 19:41:05"
-		char mod[64];           // mod folder, "" for the original game
-		int backdrop;           // g_BattleBackdropIndex
-		DWORD seed;             // battle seed, MindRand seed A after the battle load
-		int campaignSeedBefore; // g_CampaignBattleSeed before the battle start, -1 = not drawn yet
-		DWORD whmtgVars[whmtgVarCount];
-		int tutorialMode;
-		DWORD regimentCount;
-		DWORD armyBytes;        // 0xc0 + regimentCount * 0xbc, follows the header
-		DWORD plgOffset;        // file offset of the frame log, 0 while the recording is not finished
-		DWORD plgSize;
-		int lastTick;           // last recorded tick, as in TRACK_END
-		DWORD finalSeed;        // final g_BattleRandSeed, as in TRACK_END
-		DWORD skirmishBytes;    // size of the SkirmishBlock after the army, 0 for a campaign battle
-		DWORD trackFlags;       // PLR_HAS_UNITS / PLR_HAS_SOLDIERS, version 2 on (version 1 files always have UNITS)
-		DWORD reserved[2];
-	};
-
-	// Skirmish battles: the multiplayer map and the computer army follow the player army. The CTL is the
-	// one built into the DLL.
-	struct SkirmishBlock
-	{
-		char scene[64];         // map scene, e.g. "B1_04\mb1_04"
-		DWORD enemyBytes;       // ARM file image of the computer army, follows this block
-	};
-
-	struct TrackRec
-	{
-		int tick;               // g_NetCurrentTick of the Battle_ProcessCommands call
-		WORD kind;
-		WORD value;
-		DWORD data;
-	};
-
-	// One regiment in a TRACK_UNITS record, copied from its BattleUnit (Documentation/Dark Omen/battle-unit.md)
-	struct UnitState
-	{
-		WORD uid;               // +0x24 unique_id
-		BYTE alignment;         // +0x86 rf.alignment, side in bit 7
-		BYTE alive;             // +0x88 rf.active_units
-		int posX;               // +0xe0 16.16
-		int posY;               // +0xe4 16.16
-		WORD facing;            // +0xea 0..511
-		WORD flags2;            // +0xc8 movement state
-		DWORD flags0;           // +0xc0
-		DWORD flags1;           // +0xc4
-		short curFunc;          // +0x4a6 CTL function
-		short ip;               // +0x4a8 CTL ip
-		short retreatCounter;   // +0x58c
-		short soldiersRemoved;  // +0x580
-	};
-
-	// One soldier in a TRACK_SOLDIERS record, copied from its Soldier record (Documentation/Dark Omen/battle-unit.md)
-	struct SoldierState
-	{
-		WORD uid;               // unique_id of the owner unit
-		WORD soldier;           // index in g_Soldiers, stays the same for the soldier's whole life
-		BYTE index;             // +0x1f position in the unit's soldier_idx list
-		BYTE slot;              // +0x1e formation slot
-		WORD facing;            // +0x62 anim.facing
-		int posX;               // +0x08 16.16, relative to the unit centre
-		int posY;               // +0x0c
-		DWORD flags;            // +0x00
-		WORD partnerUid;        // unit of the melee partner (+0x48), 0xFFFF without one
-		BYTE partnerIndex;      // +0x1f of the partner, 0xFF without one
-		BYTE anim;              // +0x68 anim id
-		WORD pc;                // +0x6a anim pc
-		short speed;            // +0x30
-		BYTE damage;            // +0x54, 255 or more is stored as 255
-		BYTE actionState;       // +0x5a low byte
-		short deathTimer;       // +0x5c
-	};
-#pragma pack(pop)
-
-	static_assert(sizeof(PlrHeader) == 0x144, "PlrHeader is a file format");
-	static_assert(sizeof(UnitState) == 32, "UnitState must stay 32 bytes, it is a file format");
-	static_assert(sizeof(SoldierState) == 32, "SoldierState must stay 32 bytes, it is a file format");
-
 	// Map item slots whose "landed" flag was cleared by drawing since the last tick (TRACK_ITEMSEEN)
 	const int mapItemCount = 30;
 	bool itemSeenPending[mapItemCount];
-
-	// PlrHeader.trackFlags
-	const DWORD PLR_HAS_UNITS = 1;     // TRACK_UNITS every 5th tick
-	const DWORD PLR_HAS_SOLDIERS = 2;  // TRACK_SOLDIERS every tick
-
-	enum
-	{
-		TRACK_YAW = 1,       // value = camera yaw sample, written when it changes
-		TRACK_OVERHEAD = 2,  // value = 1 while the overhead map pauses the simulation, written on change
-		TRACK_SEED = 3,      // data = g_BattleRandSeed at the start of the tick, every tick
-		TRACK_STATUS = 4,    // value = game status set by local HUD input in this tick
-		TRACK_UNITS = 5,     // value = n, data = n * sizeof(UnitState); n UnitState follow. Every 5th tick, debug recording only.
-		TRACK_SOLDIERS = 6,  // value = n, data = n * sizeof(SoldierState); n SoldierState follow. Every tick, debug recording only.
-		TRACK_ITEMSEEN = 7,  // value = map item slot whose "landed" flag the drawing cleared before this tick
-		TRACK_END = 0xFFFF   // tick = last tick, data = final g_BattleRandSeed
-	};
 
 	// Campaign state at the start of the battle, written into the .plr
 	struct Snapshot
@@ -240,49 +125,6 @@ namespace replay
 		std::vector<BYTE> army;
 		DWORD regimentCount = 0;
 		std::vector<BYTE> skirmish; // SkirmishBlock and computer army, empty for a campaign battle
-	};
-
-	struct Recorder
-	{
-		bool active = false;
-		bool session = false;  // our log session is open and must be closed after the battle
-		bool merge = false;    // tracks closed, the frame log is appended once the session is closed
-		bool debug = false;    // UNITS and SOLDIERS tracks are written
-		HANDLE file = INVALID_HANDLE_VALUE;
-		std::string base;
-		PlrHeader header;
-		std::vector<TrackRec> buffer;
-		int lastYaw = -1;
-		int lastOverhead = 0;
-		int lastTick = 0;
-	};
-
-	struct Player
-	{
-		bool pending = false;   // startReplay done, waiting for the log start of state 0xe
-		bool inReplay = false;  // campaign state swapped, from startReplay to finishReplay
-		bool session = false;   // replay session open, the tracks are fed
-		bool desync = false;
-		bool endShown = false;
-		int desyncTick = 0;
-		std::string plgPath;
-		bool tempPlg = false;   // plgPath is our copy in the temp folder, deleted after the replay
-		std::string battle;
-		PlrHeader header;
-		std::vector<TrackRec> yaw, overhead, seed, status, itemSeen;
-		std::vector<TrackRec> units;     // TRACK_UNITS headers, data = offset into unitStates
-		std::vector<UnitState> unitStates;
-		size_t nextUnits = 0;
-		bool unitDesync = false;
-		size_t nextYaw = 0, nextOverhead = 0, nextSeed = 0, nextStatus = 0, nextItemSeen = 0;
-		int endTick = 0;
-		DWORD endSeed = 0;
-		int speed = 1;
-		DWORD prevMs = 0;
-		bool keyWasDown = false;
-		bool slowKeyWasDown = false;
-		bool abortKeyWasDown = false;
-		bool battleFrozen = false; // a recorded pause or overhead map freezes the battle
 	};
 
 	struct SavedCampaign
@@ -438,125 +280,6 @@ namespace replay
 			flushTracks();
 	}
 
-	// Every used BattleUnit slot, both sides and furniture, in slot order
-	void collectUnits(std::vector<UnitState>& out)
-	{
-		out.clear();
-		BYTE* units = g_BattleUnits;
-		if (!units)
-			return;
-		for (int i = 0; i < g_BattleUnitCapacity; ++i)
-		{
-			const BYTE* u = units + i * battleUnitSize;
-			DWORD flags0 = *(const DWORD*)(u + 0xC0);
-			if (!(flags0 & 1))
-				continue;
-			UnitState st;
-			st.uid = (WORD)*(const DWORD*)(u + 0x24);
-			st.alignment = u[0x86];
-			st.alive = u[0x88];
-			st.posX = *(const int*)(u + 0xE0);
-			st.posY = *(const int*)(u + 0xE4);
-			st.facing = *(const WORD*)(u + 0xEA);
-			st.flags2 = *(const WORD*)(u + 0xC8);
-			st.flags0 = flags0;
-			st.flags1 = *(const DWORD*)(u + 0xC4);
-			st.curFunc = *(const short*)(u + 0x4A6);
-			st.ip = *(const short*)(u + 0x4A8);
-			st.retreatCounter = *(const short*)(u + 0x58C);
-			st.soldiersRemoved = *(const short*)(u + 0x580);
-			out.push_back(st);
-		}
-	}
-
-	// The unit records are written straight after the buffered tracks, so the file stays in tick order
-	void addUnitsTrack(int tick)
-	{
-		static std::vector<UnitState> units;
-		collectUnits(units);
-		addTrack(tick, TRACK_UNITS, (WORD)units.size(), (DWORD)(units.size() * sizeof(UnitState)));
-		flushTracks();
-		if (!units.empty())
-		{
-			DWORD written = 0;
-			WriteFile(recorder.file, &units[0], (DWORD)(units.size() * sizeof(UnitState)), &written, NULL);
-		}
-	}
-
-	// Unique id of the unit in a BattleUnit slot, 0xFFFF for a slot out of range
-	WORD unitUid(int slot)
-	{
-		if (!g_BattleUnits || slot < 0 || slot >= g_BattleUnitCapacity)
-			return 0xFFFF;
-		return (WORD)*(const DWORD*)(g_BattleUnits + slot * battleUnitSize + 0x24);
-	}
-
-	// The soldiers in the soldier_idx list of every used BattleUnit slot, in slot order, then list order
-	void collectSoldiers(std::vector<SoldierState>& out)
-	{
-		out.clear();
-		BYTE* units = g_BattleUnits;
-		BYTE* soldiers = g_Soldiers;
-		if (!units || !soldiers)
-			return;
-		for (int i = 0; i < g_BattleUnitCapacity; ++i)
-		{
-			const BYTE* u = units + i * battleUnitSize;
-			if (!(*(const DWORD*)(u + 0xC0) & 1))
-				continue;
-			int count = u[0x88];
-			if (count > maxSoldiersPerUnit)
-				count = maxSoldiersPerUnit;
-			const short* list = (const short*)(u + 0x518);
-			for (int k = 0; k < count; ++k)
-			{
-				int idx = list[k];
-				if (idx < 0 || idx >= g_SoldiersCapacity)
-					continue;
-				const BYTE* s = soldiers + idx * soldierSize;
-				SoldierState st;
-				st.uid = (WORD)*(const DWORD*)(u + 0x24);
-				st.soldier = (WORD)idx;
-				st.index = s[0x1F];
-				st.slot = s[0x1E];
-				st.facing = *(const WORD*)(s + 0x62);
-				st.posX = *(const int*)(s + 0x08);
-				st.posY = *(const int*)(s + 0x0C);
-				st.flags = *(const DWORD*)s;
-				st.partnerUid = 0xFFFF;
-				st.partnerIndex = 0xFF;
-				const BYTE* partner = *(const BYTE* const*)(s + 0x48);
-				DWORD end = (DWORD)g_SoldiersCapacity * soldierSize;
-				if (partner >= soldiers && (DWORD)(partner - soldiers) < end && (DWORD)(partner - soldiers) % soldierSize == 0)
-				{
-					st.partnerUid = unitUid(*(const short*)(partner + 0x3E));
-					st.partnerIndex = partner[0x1F];
-				}
-				st.anim = (BYTE)*(const short*)(s + 0x68);
-				st.pc = *(const WORD*)(s + 0x6A);
-				st.speed = *(const short*)(s + 0x30);
-				short damage = *(const short*)(s + 0x54);
-				st.damage = (BYTE)(damage < 0 ? 0 : damage > 255 ? 255 : damage);
-				st.actionState = s[0x5A];
-				st.deathTimer = *(const short*)(s + 0x5C);
-				out.push_back(st);
-			}
-		}
-	}
-
-	void addSoldiersTrack(int tick)
-	{
-		static std::vector<SoldierState> soldiers;
-		collectSoldiers(soldiers);
-		addTrack(tick, TRACK_SOLDIERS, (WORD)soldiers.size(), (DWORD)(soldiers.size() * sizeof(SoldierState)));
-		flushTracks();
-		if (!soldiers.empty())
-		{
-			DWORD written = 0;
-			WriteFile(recorder.file, &soldiers[0], (DWORD)(soldiers.size() * sizeof(SoldierState)), &written, NULL);
-		}
-	}
-
 	bool beginRecording(const std::string& base, DWORD seed)
 	{
 		std::string path = base + ".plr";
@@ -585,7 +308,7 @@ namespace replay
 		h.regimentCount = snapshot.regimentCount;
 		h.armyBytes = (DWORD)snapshot.army.size();
 		h.skirmishBytes = (DWORD)snapshot.skirmish.size();
-		h.trackFlags = recordingDebug ? PLR_HAS_UNITS | PLR_HAS_SOLDIERS : 0;
+		h.trackFlags = recordingDebug ? PLR_HAS_UNITS | PLR_HAS_SOLDIERS | PLR_HAS_TRACE : 0;
 
 		DWORD written = 0;
 		WriteFile(recorder.file, &h, sizeof(h), &written, NULL);
@@ -605,6 +328,8 @@ namespace replay
 		memset(itemSeenPending, 0, sizeof(itemSeenPending));
 		trace("Replay: recording %s (battle %s, seed %08X, %u regiments%s)", base.c_str(), h.battle, seed, h.regimentCount,
 			recorder.debug ? ", debug tracks" : "");
+		if (recorder.debug)
+			sight_trace::begin(addTraceTrack);
 		return true;
 	}
 
@@ -617,6 +342,7 @@ namespace replay
 		CloseHandle(recorder.file);
 		recorder.file = INVALID_HANDLE_VALUE;
 		recorder.active = false;
+		sight_trace::end();
 		recorder.merge = true;
 		recorder.header.lastTick = recorder.lastTick;
 		recorder.header.finalSeed = g_BattleRandSeed;
@@ -800,6 +526,12 @@ namespace replay
 					off += bytes;
 					break;
 				}
+				case TRACK_TRACE:
+					// Only read by the simulator tools, skipped here
+					if (off + sizeof(TrackRec) + r.data > n)
+						return;
+					off += r.data;
+					break;
 				case TRACK_END:
 					player.endTick = r.tick;
 					player.endSeed = r.data;
@@ -977,6 +709,11 @@ namespace replay
 		g_ReturnToMenu = 0;
 		g_StartBattleRequest = 1;
 		g_RuntimeLoopState = 0xE;
+		const char* debugSuffix = "_debug";
+		bool isDebugCopy = rec.base.size() > strlen(debugSuffix)
+			&& rec.base.compare(rec.base.size() - strlen(debugSuffix), std::string::npos, debugSuffix) == 0;
+		if (recordingDebug && !isDebugCopy)
+			beginRewrite(rec.base + debugSuffix, h, &data[h.headerSize], (DWORD)(trackOffset - h.headerSize));
 		trace("Replay: starting %s (battle %s, seed %08X, %u yaw / %u overhead / %u status / %u seed / %u units records, end tick %d)",
 			rec.fileName.c_str(), battleName, h.seed, (unsigned)player.yaw.size(), (unsigned)player.overhead.size(),
 			(unsigned)player.status.size(), (unsigned)player.seed.size(), (unsigned)player.units.size(), player.endTick);
@@ -1051,9 +788,11 @@ namespace replay
 		Sound_StopAllVoices();
 		Scene3D_CloseIfOpen();
 		Net_CloseSession();
+		endRewrite(player.session && player.endTick && g_SceneQuit == 0 && !player.desync && g_BattleRandSeed == player.endSeed);
 		if (player.tempPlg)
 			deleteFile_orig(player.plgPath.c_str());
 		player.tempPlg = false;
+		sight_trace::end();
 		skirmish::endReplay();
 		restoreCampaign();
 		g_SceneQuit = 0;
@@ -1126,78 +865,6 @@ namespace replay
 		}
 	}
 
-	// Bits that follow the camera or the HUD and differ between recording and replay without a desync:
-	// flags0 SOLDIERS_DRAWN 0x40000 and SHOW_WAYPOINTS 0x2000000, flags1 HUD_DIRTY 0x400 and
-	// FRUSTUM_PER_SOLDIER 0x100000. Also flags1 CAST_ORDER_PENDING 0x40: HUD_OnLeftButton sets it at the
-	// click on a spell, before the cast order travels through the log, and Magic_PayCost clears it. And
-	// flags0 HERO_BUTTON_PRESSED 0x40000000: the Hero button sets it, Unit_HeroGaugeTick counts the presses
-	// and posts order 0xd, which is in the log.
-	const DWORD flags0ViewBits = 0x40000 | 0x2000000 | 0x40000000;
-	const DWORD flags1ViewBits = 0x400 | 0x100000 | 0x40;
-
-	// Deployment drags are local HUD code: Deploy_DragUnit takes the regiment out of the reserve (flags1
-	// RESERVE_LIFTED) and moves it on the map with the mouse. Only the drop is a command (order 4,
-	// Deploy_PlaceUnit), so a replay sees the regiment in the reserve or at its last placed position until
-	// then. The player's own regiments are therefore not compared before the battle starts (game status 2).
-	const DWORD flags1ReserveLifted = 0x80000;
-	const short statusBattle = 2;
-
-	const char* unitStateDiff(const UnitState& a, const UnitState& b)
-	{
-		if (a.alignment != b.alignment) return "SIDE";
-		if (a.alive != b.alive) return "MODELS";
-		if (a.soldiersRemoved != b.soldiersRemoved) return "LOSSES";
-		if (a.posX != b.posX || a.posY != b.posY) return "POSITION";
-		if (a.facing != b.facing) return "FACING";
-		if ((a.flags0 ^ b.flags0) & ~flags0ViewBits) return "FLAGS0";
-		if ((a.flags1 ^ b.flags1) & ~flags1ViewBits) return "FLAGS1";
-		if (a.flags2 != b.flags2) return "MOVE STATE";
-		if (a.curFunc != b.curFunc || a.ip != b.ip) return "CTL";
-		if (a.retreatCounter != b.retreatCounter) return "RETREAT";
-		return nullptr;
-	}
-
-	// Compares the regiments with the TRACK_UNITS record of this tick and reports the first difference
-	void compareUnits(int tick)
-	{
-		const TrackRec* r = lastAtOrBefore(player.units, player.nextUnits, tick);
-		if (!r || r->tick != tick)
-			return;
-		static std::vector<UnitState> now;
-		collectUnits(now);
-		const UnitState* rec = r->value ? &player.unitStates[r->data] : nullptr;
-		char text[96];
-		text[0] = '\0';
-		size_t n = std::min(now.size(), (size_t)r->value);
-		for (size_t i = 0; i < n && !text[0]; ++i)
-		{
-			if (now[i].uid == rec[i].uid && ((now[i].flags1 | rec[i].flags1) & flags1ReserveLifted))
-				continue;
-			if (now[i].uid == rec[i].uid && !(rec[i].alignment & 0xE0) && getGameStatus() != statusBattle)
-				continue;
-			const char* field = now[i].uid != rec[i].uid ? "SLOT" : unitStateDiff(now[i], rec[i]);
-			if (field)
-			{
-				snprintf(text, sizeof(text), "REPLAY DESYNC AT TICK %d: %s REGIMENT %u %s", tick,
-					(rec[i].alignment & 0x80) ? "SIDE 80" : "SIDE 00", rec[i].uid, field);
-				trace("Replay: unit %u at tick %d: recorded pos %d,%d facing %u models %u flags %08X/%08X/%04X ctl %d:%d, now pos %d,%d facing %u models %u flags %08X/%08X/%04X ctl %d:%d",
-					rec[i].uid, tick, rec[i].posX >> 16, rec[i].posY >> 16, rec[i].facing, rec[i].alive, rec[i].flags0, rec[i].flags1, rec[i].flags2, rec[i].curFunc, rec[i].ip,
-					now[i].posX >> 16, now[i].posY >> 16, now[i].facing, now[i].alive, now[i].flags0, now[i].flags1, now[i].flags2, now[i].curFunc, now[i].ip);
-			}
-		}
-		if (!text[0] && now.size() != r->value)
-			snprintf(text, sizeof(text), "REPLAY DESYNC AT TICK %d: %u REGIMENTS, RECORDED %u", tick, (unsigned)now.size(), (unsigned)r->value);
-		if (!text[0])
-			return;
-		player.unitDesync = true;
-		if (!player.desync)
-		{
-			player.desync = true;
-			player.desyncTick = tick;
-		}
-		message(text);
-	}
-
 	// A thrown or dropped map item keeps its "landed" flag 2 until it is drawn: the draw callback
 	// MapItem_OnSpriteRect clears it. While the flag is set, a regiment walking to the item re-aims at it every
 	// tick (Unit_MoveToItemTick), so the battle depends on what the camera showed. The recording notes when the
@@ -1249,12 +916,38 @@ namespace replay
 				WORD* flags = mapItemFlags(player.itemSeen[player.nextItemSeen].value);
 				if (flags)
 					*flags &= ~2;
+				if (recorder.rewrite)
+					addTrack(tick, TRACK_ITEMSEEN, player.itemSeen[player.nextItemSeen].value, 0);
 				++player.nextItemSeen;
 			}
 		}
 	}
 
 	// Per-tick hooks in Battle_ProcessCommands
+
+	// The tracks written at the start of each tick: RNG state, debug states and the camera yaw when it changed
+	void recordTickTracks(int tick, int yaw)
+	{
+		addTrack(tick, TRACK_SEED, 0, g_BattleRandSeed);
+		if (recorder.debug && tick >= 0 && tick % unitStateInterval == 0)
+			addUnitsTrack(tick);
+		if (recorder.debug && tick != noTick)
+			addSoldiersTrack(tick);
+		if (yaw != recorder.lastYaw)
+		{
+			addTrack(tick, TRACK_YAW, (WORD)yaw, 0);
+			recorder.lastYaw = yaw;
+		}
+	}
+
+	void recordOverhead(int tick, int open)
+	{
+		if (open != recorder.lastOverhead)
+		{
+			addTrack(tick, TRACK_OVERHEAD, (WORD)open, 0);
+			recorder.lastOverhead = open;
+		}
+	}
 
 	// The camera yaw is the only camera input of the simulation (Undead Chariot formation)
 	int __cdecl yawHook()
@@ -1265,16 +958,7 @@ namespace replay
 			itemSeenTick(tick);
 		if (recorder.active)
 		{
-			addTrack(tick, TRACK_SEED, 0, g_BattleRandSeed);
-			if (recorder.debug && tick >= 0 && tick % unitStateInterval == 0)
-				addUnitsTrack(tick);
-			if (recorder.debug && tick != noTick)
-				addSoldiersTrack(tick);
-			if (yaw != recorder.lastYaw)
-			{
-				addTrack(tick, TRACK_YAW, (WORD)yaw, 0);
-				recorder.lastYaw = yaw;
-			}
+			recordTickTracks(tick, yaw);
 		}
 		else if (player.session)
 		{
@@ -1293,6 +977,8 @@ namespace replay
 			const TrackRec* y = lastAtOrBefore(player.yaw, player.nextYaw, tick);
 			if (y)
 				yaw = y->value;
+			if (recorder.rewrite)
+				recordTickTracks(tick, yaw);
 		}
 		return yaw;
 	}
@@ -1307,18 +993,15 @@ namespace replay
 		{
 			if (active_pause::isRecordedPause())
 				v = flag;
-			int open = v ? 1 : 0;
-			if (open != recorder.lastOverhead)
-			{
-				addTrack(tick, TRACK_OVERHEAD, (WORD)open, 0);
-				recorder.lastOverhead = open;
-			}
+			recordOverhead(tick, v ? 1 : 0);
 		}
 		else if (player.session)
 		{
 			const TrackRec* g = lastAtOrBefore(player.overhead, player.nextOverhead, tick);
 			v = (g && g->value) ? flag : 0;
 			player.battleFrozen = v != 0;
+			if (recorder.rewrite)
+				recordOverhead(tick, v ? 1 : 0);
 		}
 		return v;
 	}
@@ -1345,6 +1028,8 @@ namespace replay
 			while (player.nextStatus < player.status.size() && player.status[player.nextStatus].tick == tick)
 			{
 				setGameStatus((short)player.status[player.nextStatus].value);
+				if (recorder.rewrite)
+					addTrack(tick, TRACK_STATUS, player.status[player.nextStatus].value, player.status[player.nextStatus].data);
 				++player.nextStatus;
 			}
 		}
@@ -1591,15 +1276,3 @@ namespace game_recording
 	}
 }
 
-namespace recording_debug
-{
-	void Load()
-	{
-		replay::setRecordingDebug(true);
-	}
-
-	void Unload()
-	{
-		replay::setRecordingDebug(false);
-	}
-}

@@ -116,6 +116,7 @@
     <ClCompile Include="src\skirmish.cpp" />
     <ClCompile Include="src\spell_draw.cpp" />
     <ClCompile Include="src\replay.cpp" />
+    <ClCompile Include="src\replay_debug.cpp" />
     <ClCompile Include="src\runtime_loop.cpp" />
     <ClCompile Include="src\string_table.cpp" />
     <ClCompile Include="src\util.cpp" />
@@ -141,6 +142,7 @@
     <ClInclude Include="src\modmenu.h" />
     <ClInclude Include="src\skirmish.h" />
     <ClInclude Include="src\replay.h" />
+    <ClInclude Include="src\replay_internal.h" />
     <ClInclude Include="src\runtime_loop.h" />
     <ClInclude Include="src\skirmish_ctl.h" />
     <ClInclude Include="src\util.h" />
