@@ -56,6 +56,7 @@ void applyHooks()
 	// Replay first: its runtimeLoop wrapper must see state 0x11 before the skirmish wrapper replaces it
 	replay::Load();
 	skirmish::Load();
+	mp_sync::Load(); // after replay::Load, it chains to the replay hooks
 	config::applyPatches(); // optional patches from darkpatch.ini
 
 	//VirtualProtect((void*)0x00401000, 0x000BC000, oldProt, &oldProt);

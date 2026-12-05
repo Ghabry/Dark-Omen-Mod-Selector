@@ -123,6 +123,12 @@ namespace book_stats
 	void Unload();
 }
 
+namespace mp_sync
+{
+	// Always on: removes the camera inputs of the simulation in multiplayer battles
+	void Load();
+}
+
 namespace crash_dump
 {
 	// Installs the crash handler. Safe to call repeatedly, it reinstalls itself if another module replaced it.

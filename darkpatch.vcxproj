@@ -121,6 +121,7 @@
     <ClCompile Include="src\whmtg.cpp" />
     <ClCompile Include="src\xslots.cpp" />
     <ClCompile Include="src\crash_dump.cpp" />
+    <ClCompile Include="src\mp_sync.cpp" />
     <ClCompile Include="src\wide_assets.cpp" />
   </ItemGroup>
   <ItemGroup>
