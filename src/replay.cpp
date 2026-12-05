@@ -15,7 +15,7 @@
 // is copied out of the .plr into the temp folder. The tracks
 // are fed back, local commands are dropped, the RNG state is compared every tick and, when recorded, the
 // regiment states every 5 ticks (desync check, naming the first regiment and field that differ).
-// When the battle ends the REPLAY screen opens again. F8 cycles the replay speed.
+// When the battle ends the REPLAY screen opens again. F8 cycles the replay speed, F9 stops the replay.
 
 #include "header.h"
 #include "replay.h"
@@ -71,6 +71,7 @@ namespace replay
 	DWORD* const g_WHMTG_vars = (DWORD*)0x537FF0;
 
 	const int dikFastForward = 0x42; // F8 is not used by the battle input, the HUD keys or the cheats
+	const int dikAbort = 0x43;       // F9, also unused by the game
 	const int maxSpeed = 16;
 	const DWORD armHeaderSize = 0xC0;
 	const DWORD armRegimentSize = 0xBC;
@@ -279,6 +280,7 @@ namespace replay
 		int speed = 1;
 		DWORD prevMs = 0;
 		bool keyWasDown = false;
+		bool abortKeyWasDown = false;
 	};
 
 	struct SavedCampaign
@@ -990,7 +992,8 @@ namespace replay
 		player.session = true;
 		player.speed = 1;
 		player.prevMs = 0;
-		player.keyWasDown = true; // F8 still held from the menu does not count
+		player.keyWasDown = true; // F8 or F9 still held from the menu does not count
+		player.abortKeyWasDown = true;
 
 		char text[96];
 		snprintf(text, sizeof(text), "REPLAY %s %.16s", player.battle.c_str(), player.header.date);
@@ -1072,6 +1075,15 @@ namespace replay
 	// (speed - 1) times the real frame time, so MindNet_Client_RunTicks runs about speed times as many ticks
 	// per frame. Every tick still runs once and in order with its recorded frame, so the tracks and the
 	// RNG check work as at x1. Rendering stays at one picture per frame.
+	// F9 stops the replay. It sets g_SceneQuit as Esc and Quit do, so the result reads STOPPED.
+	bool abortKeyPressed()
+	{
+		bool down = g_KeyState[dikAbort] != 0;
+		bool pressed = down && !player.abortKeyWasDown;
+		player.abortKeyWasDown = down;
+		return pressed;
+	}
+
 	void fastForwardStep()
 	{
 		bool down = g_KeyState[dikFastForward] != 0;
@@ -1346,6 +1358,11 @@ namespace replay
 			if (state == 0xF)
 			{
 				// With a failed session the battle runs offline and command 5 works as usual
+				if (player.session && g_StartBattleRequest != 0 && abortKeyPressed())
+				{
+					g_SceneQuit = 1;
+					message("REPLAY STOPPED (F9)");
+				}
 				if (player.session && g_SceneQuit == 1 && g_StartBattleRequest != 0)
 					abortReplayBattle();
 				if (player.session && g_StartBattleRequest != 0)
