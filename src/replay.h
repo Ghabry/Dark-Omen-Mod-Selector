@@ -25,6 +25,9 @@ namespace replay
 
 	void setRecordingEnabled(bool on);
 
+	// darkpatch.ini RecordingDebug: new recordings also get the regiment and soldier tracks
+	void setRecordingDebug(bool on);
+
 	// All recordings in the Replays folder of the game or the active mod, newest first
 	std::vector<RecordingInfo> listRecordings();
 

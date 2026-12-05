@@ -111,6 +111,12 @@ namespace game_recording
 	void Unload();
 }
 
+namespace recording_debug
+{
+	void Load();
+	void Unload();
+}
+
 namespace book_stats
 {
 	void Load();
