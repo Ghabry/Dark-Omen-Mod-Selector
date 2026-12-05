@@ -138,6 +138,13 @@ namespace mp_sync
 	void Load();
 }
 
+namespace mouse_wheel
+{
+	// Always on: the mouse wheel zooms the battle camera
+	void Load();
+	void onWheel(int delta);
+}
+
 namespace crash_dump
 {
 	// Installs the crash handler. Safe to call repeatedly, it reinstalls itself if another module replaced it.

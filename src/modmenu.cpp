@@ -101,6 +101,7 @@ namespace modmenu {
 		addLabelEventHandler_orig(scene, 320 - width / 2, 390 - height, 13, 12288, width, height, 2, mainMenuTextFieldHovered_orig, selectModClicked, 0, 0, 12);
 		hookOptionStateCall(); // not in DllMain: dofix.dll patches the exe after it
 		crash_dump::Load();
+		mouse_wheel::Load(); // after dofix has patched the exe
 		config::applyPatches(); // picks up changes made in Settings
 		if (modHookFailed)
 		{
@@ -935,6 +936,8 @@ namespace modmenu {
 			detour::trace("WindowProc: Filtering WM_ACTIVEAPP");
 			return 0;
 		}
+		if (uMsg == WM_MOUSEWHEEL)
+			mouse_wheel::onWheel(GET_WHEEL_DELTA_WPARAM(wParam));
 
 		return windowProc_orig(hwnd, uMsg, wParam, lParam);
 	}

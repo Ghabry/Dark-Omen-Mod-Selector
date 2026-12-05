@@ -24,6 +24,7 @@ set(DARKPATCH_SOURCES
 	src/mapboard.cpp
 	src/mixed_magic.cpp
 	src/modmenu.cpp
+	src/mouse_wheel.cpp
 	src/mp_sync.cpp
 	src/multiplayer_scene.cpp
 	src/no_cd.cpp
