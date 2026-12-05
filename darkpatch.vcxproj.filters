@@ -66,6 +66,9 @@
     <ClCompile Include="src\crash_dump.cpp">
       <Filter>Quelldateien</Filter>
     </ClCompile>
+    <ClCompile Include="src\fast_forward.cpp">
+      <Filter>Quelldateien</Filter>
+    </ClCompile>
     <ClCompile Include="src\mp_sync.cpp">
       <Filter>Quelldateien</Filter>
     </ClCompile>

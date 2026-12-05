@@ -281,7 +281,8 @@ namespace modmenu {
 
 		// labels 2/4/6/8/10, hotspots 3/5/7/9/11
 		const char* items[5] = { "SELECT MOD", "SETTINGS", "SKIRMISH", "REPLAY", "EXIT" };
-		const int ys[5] = { 220, 270, 320, 370, 420 }; // spacing of the multiplayer menu
+		// spacing of the multiplayer menu, the block centred between the title and the bottom edge
+		const int ys[5] = { 170, 220, 270, 320, 370 };
 		for (int i = 0; i < 5; ++i)
 		{
 			__int16 id = (__int16)(2 + 2 * i);
@@ -310,6 +311,7 @@ namespace modmenu {
 	const SettingsRow settingsRows[] = {
 		{ "DeploymentLimit", "INCREASE DEPLOYMENT LIMIT", "Up to 10 regiments on the battlefield", "Up to 20 regiments on the battlefield" },
 		{ "ActivePause", "ACTIVE PAUSE", "No pause key in battle", "P or Pause freezes the battle, orders can still be given" },
+		{ "FastForward", "FAST FORWARD", "Battles run at normal speed", "In single-player battles: F8 faster (up to x16), F7 slower" },
 		{ "WasdCamera", "WASD CAMERA CONTROLS", "Camera only with the mouse and arrow keys", "W/A/S/D pan and Q/E rotate, hero strength moves to R" },
 		{ "GameRecording", "GAME RECORDING", "Battles are not recorded", "Battles are recorded for REPLAY. In a replay: F8 faster, F7 slower, F9 stop" },
 		{ "EnhancedRoster", "ENHANCED UNIT ROSTER", "The roster as in the original game", "Improve the roster (Displays stats and sprite)" },
@@ -385,7 +387,7 @@ namespace modmenu {
 		for (int row = 0; row < (int)(sizeof(settingsRows) / sizeof(settingsRows[0])); ++row)
 		{
 			const SettingsRow& r = settingsRows[row];
-			int rowY = 150 + 40 * row; // text baseline
+			int rowY = 110 + 40 * row; // text baseline
 			int buttonY = rowY - heightSmall / 2 - 16;
 			addLabel_orig(modMenuHandle, 130, rowY, settingsLabelId(row), 0, fontSmall, r.label);
 			if (!opbuttonSprite)

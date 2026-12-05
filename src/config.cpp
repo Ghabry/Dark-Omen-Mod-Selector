@@ -66,6 +66,7 @@ namespace config {
 		{ "SkipIntro", false, skip_intro::Load, skip_intro::Unload, false },
 		{ "DeploymentLimit", false, deployment_limit::Load, deployment_limit::Unload, false },
 		{ "ActivePause", false, active_pause::Load, active_pause::Unload, false },
+		{ "FastForward", false, fast_forward::Load, fast_forward::Unload, false },
 		{ "WasdCamera", false, camera_wasd::Load, camera_wasd::Unload, false },
 		{ "GameRecording", false, game_recording::Load, game_recording::Unload, false },
 		{ "RecordingDebug", false, recording_debug::Load, recording_debug::Unload, false },

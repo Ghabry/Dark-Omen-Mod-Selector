@@ -120,6 +120,12 @@ namespace recording_debug
 	void Unload();
 }
 
+namespace fast_forward
+{
+	void Load();
+	void Unload();
+}
+
 namespace book_stats
 {
 	void Load();
