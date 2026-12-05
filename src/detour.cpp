@@ -147,7 +147,7 @@ namespace detour {
 			if (traceFile)
 			{
 				traceEnabled = true;
-				trace("Dark Patch 2026-12-04");
+				trace("Dark Patch 2026-12-05");
 			}
 		}
 	}

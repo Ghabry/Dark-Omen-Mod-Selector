@@ -130,6 +130,26 @@ namespace book_stats
 {
 	void Load();
 	void Unload();
+	// The roster page hooks, shared with RosterHeads
+	void installHooks();
+}
+
+namespace roster_heads
+{
+	void Load();
+	void Unload();
+}
+
+namespace book_head
+{
+	// EnhancedRoster: a 3D head for leaders without a painted picture
+	void setFallback(bool on);
+	// RosterHeads: a 3D head for every leader that has one
+	void setAlways(bool on);
+	// After a book page was built: regiment of a regiment page or null, and the regiments of this book
+	void showPage(const BYTE* regiment, const BYTE* regiments, int count, bool catalogue);
+	// After the book has closed
+	void close();
 }
 
 namespace mp_sync

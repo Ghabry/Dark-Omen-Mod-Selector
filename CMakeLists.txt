@@ -34,6 +34,7 @@ set(DARKPATCH_SOURCES
 	src/active_pause.cpp
 	src/battle_text.cpp
 	src/fast_forward.cpp
+	src/book_head.cpp
 	src/book_stats.cpp
 	src/camera_wasd.cpp
 	src/skirmish.cpp

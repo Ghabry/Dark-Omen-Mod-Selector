@@ -71,6 +71,7 @@ namespace config {
 		{ "GameRecording", false, game_recording::Load, game_recording::Unload, false },
 		{ "RecordingDebug", false, recording_debug::Load, recording_debug::Unload, false },
 		{ "EnhancedRoster", false, book_stats::Load, book_stats::Unload, false },
+		{ "RosterHeads", false, roster_heads::Load, roster_heads::Unload, false },
 	};
 
 	bool getPatch(const char* key)

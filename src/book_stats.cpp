@@ -5,6 +5,7 @@
 // that the game adds when the regiment is placed on the battlefield.
 // Right of the stats row the page shows the battle sprite of the rank and file, standing as at the start
 // of a battle. Artillery shows its machine (the leader model) next to a crewman.
+// On the right page the leader's live 3D head covers the painted leader picture (book_head.cpp).
 
 #include "header.h"
 #include "detour.h"
@@ -578,12 +579,12 @@ namespace book_stats
 		if (page > *g_BookPageCount)
 			return;
 		releaseSprites();
-		if (!ready())
-			return;
 		int index = regimentOfPage(page);
-		if (index < 0 || index >= *g_ArmyRegimentCount || !*g_ArmyRegiments)
+		bool valid = index >= 0 && index < *g_ArmyRegimentCount && *g_ArmyRegiments;
+		const BYTE* regiment = valid ? *g_ArmyRegiments + index * regimentSize : nullptr;
+		book_head::showPage(regiment, *g_ArmyRegiments, *g_ArmyRegimentCount, false);
+		if (!regiment || !ready())
 			return;
-		const BYTE* regiment = *g_ArmyRegiments + index * regimentSize;
 		const char* name = (const char*)regiment + offCustomName;
 		if (!name[0])
 			name = unitName(regiment);
@@ -600,12 +601,12 @@ namespace book_stats
 		if (page > *g_BookPageCount)
 			return;
 		releaseSprites();
-		if (!ready())
-			return;
 		int index = regimentOfPage(page);
-		if (index < 0 || index >= *g_MPCatalogueCount || !*g_MPCatalogueRegiments)
+		bool valid = index >= 0 && index < *g_MPCatalogueCount && *g_MPCatalogueRegiments;
+		const BYTE* regiment = valid ? *g_MPCatalogueRegiments + index * regimentSize : nullptr;
+		book_head::showPage(regiment, *g_MPCatalogueRegiments, *g_MPCatalogueCount, true);
+		if (!regiment || !ready())
 			return;
-		const BYTE* regiment = *g_MPCatalogueRegiments + index * regimentSize;
 		int widths[nameMaxLines];
 		int lines = measureNameLines(*g_BookTitleFont, unitName(regiment), widths);
 		int headerY = cataloguePage.boxTop + lines * getFontHeight_orig(*g_BookTitleFont) + headerGap;
@@ -615,12 +616,15 @@ namespace book_stats
 			drawStats(regiment, catalogueFallbackX, catalogueFallbackPitch, catalogueFallbackHeaderY);
 	}
 
-	// The book frees its scene when it closes. The sprites go with it.
+	// The book frees its scene when it closes. The sprites and the 3D head go with it.
 	int bookRunHook()
 	{
 		int result = Book_Run_orig();
 		if (!*g_BookScene)
+		{
 			releaseSprites();
+			book_head::close();
+		}
 		return result;
 	}
 
@@ -628,11 +632,15 @@ namespace book_stats
 	{
 		int result = Catbook_Run_orig();
 		if (!*g_BookScene)
+		{
 			releaseSprites();
+			book_head::close();
+		}
 		return result;
 	}
 
-	void Load()
+	// The page hooks also serve the 3D heads, which have their own setting
+	void installHooks()
 	{
 		if (!installed)
 		{
@@ -642,6 +650,12 @@ namespace book_stats
 			darkomen::detour::hook(Catbook_Run_orig, catbookRunHook, "Catbook_Run");
 			installed = true;
 		}
+	}
+
+	void Load()
+	{
+		installHooks();
+		book_head::setFallback(true);
 		enabled = true;
 	}
 
@@ -649,5 +663,6 @@ namespace book_stats
 	void Unload()
 	{
 		enabled = false;
+		book_head::setFallback(false);
 	}
 }

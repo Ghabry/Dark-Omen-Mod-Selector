@@ -66,6 +66,9 @@
     <ClCompile Include="src\battle_text.cpp">
       <Filter>Quelldateien</Filter>
     </ClCompile>
+    <ClCompile Include="src\book_head.cpp">
+      <Filter>Quelldateien</Filter>
+    </ClCompile>
     <ClCompile Include="src\crash_dump.cpp">
       <Filter>Quelldateien</Filter>
     </ClCompile>

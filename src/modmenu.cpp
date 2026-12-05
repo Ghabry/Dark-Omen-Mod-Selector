@@ -316,6 +316,7 @@ namespace modmenu {
 		{ "WasdCamera", "WASD CAMERA CONTROLS", "Camera only with the mouse and arrow keys", "W/A/S/D pan and Q/E rotate, hero strength moves to R" },
 		{ "GameRecording", "GAME RECORDING", "Battles are not recorded", "Battles are recorded for REPLAY. In a replay: F8 faster, F7 slower, F9 stop" },
 		{ "EnhancedRoster", "ENHANCED UNIT ROSTER", "The roster as in the original game", "Improve the roster (Displays stats and sprite)" },
+		{ "RosterHeads", "3D HEADS IN ROSTER", "The painted leader pictures", "The leaders' 3D heads instead of the painted pictures" },
 	};
 
 	__int16 settingsLabelId(int row) { return (__int16)(10 + 3 * row); }
@@ -388,7 +389,7 @@ namespace modmenu {
 		for (int row = 0; row < (int)(sizeof(settingsRows) / sizeof(settingsRows[0])); ++row)
 		{
 			const SettingsRow& r = settingsRows[row];
-			int rowY = 110 + 40 * row; // text baseline
+			int rowY = 100 + 38 * row; // text baseline
 			int buttonY = rowY - heightSmall / 2 - 16;
 			addLabel_orig(modMenuHandle, 130, rowY, settingsLabelId(row), 0, fontSmall, r.label);
 			if (!opbuttonSprite)
