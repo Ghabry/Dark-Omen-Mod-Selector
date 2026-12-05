@@ -45,6 +45,9 @@
     <ClCompile Include="src\skirmish.cpp">
       <Filter>Quelldateien</Filter>
     </ClCompile>
+    <ClCompile Include="src\spell_draw.cpp">
+      <Filter>Quelldateien</Filter>
+    </ClCompile>
     <ClCompile Include="src\replay.cpp">
       <Filter>Quelldateien</Filter>
     </ClCompile>

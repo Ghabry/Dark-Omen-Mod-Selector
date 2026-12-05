@@ -36,6 +36,7 @@ set(DARKPATCH_SOURCES
 	src/book_stats.cpp
 	src/camera_wasd.cpp
 	src/skirmish.cpp
+	src/spell_draw.cpp
 	src/replay.cpp
 	src/runtime_loop.cpp
 	src/string_table.cpp

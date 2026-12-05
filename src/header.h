@@ -145,6 +145,12 @@ namespace mouse_wheel
 	void onWheel(int delta);
 }
 
+namespace spell_draw
+{
+	// Always on: a wizard's random spell draw can no longer loop forever at battle load
+	void Load();
+}
+
 namespace crash_dump
 {
 	// Installs the crash handler. Safe to call repeatedly, it reinstalls itself if another module replaced it.

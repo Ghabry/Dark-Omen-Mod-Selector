@@ -57,6 +57,7 @@ void applyHooks()
 	replay::Load();
 	skirmish::Load();
 	mp_sync::Load(); // after replay::Load, it chains to the replay hooks
+	spell_draw::Load();
 	config::applyPatches(); // optional patches from darkpatch.ini
 
 	//VirtualProtect((void*)0x00401000, 0x000BC000, oldProt, &oldProt);

@@ -114,6 +114,7 @@
     <ClCompile Include="src\book_stats.cpp" />
     <ClCompile Include="src\camera_wasd.cpp" />
     <ClCompile Include="src\skirmish.cpp" />
+    <ClCompile Include="src\spell_draw.cpp" />
     <ClCompile Include="src\replay.cpp" />
     <ClCompile Include="src\runtime_loop.cpp" />
     <ClCompile Include="src\string_table.cpp" />
