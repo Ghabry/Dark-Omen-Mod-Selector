@@ -207,6 +207,10 @@ namespace replay
 	static_assert(sizeof(UnitState) == 32, "UnitState must stay 32 bytes, it is a file format");
 	static_assert(sizeof(SoldierState) == 32, "SoldierState must stay 32 bytes, it is a file format");
 
+	// Map item slots whose "landed" flag was cleared by drawing since the last tick (TRACK_ITEMSEEN)
+	const int mapItemCount = 30;
+	bool itemSeenPending[mapItemCount];
+
 	// PlrHeader.trackFlags
 	const DWORD PLR_HAS_UNITS = 1;     // TRACK_UNITS every 5th tick
 	const DWORD PLR_HAS_SOLDIERS = 2;  // TRACK_SOLDIERS every tick
@@ -219,6 +223,7 @@ namespace replay
 		TRACK_STATUS = 4,    // value = game status set by local HUD input in this tick
 		TRACK_UNITS = 5,     // value = n, data = n * sizeof(UnitState); n UnitState follow. Every 5th tick, debug recording only.
 		TRACK_SOLDIERS = 6,  // value = n, data = n * sizeof(SoldierState); n SoldierState follow. Every tick, debug recording only.
+		TRACK_ITEMSEEN = 7,  // value = map item slot whose "landed" flag the drawing cleared before this tick
 		TRACK_END = 0xFFFF   // tick = last tick, data = final g_BattleRandSeed
 	};
 
@@ -263,12 +268,12 @@ namespace replay
 		bool tempPlg = false;   // plgPath is our copy in the temp folder, deleted after the replay
 		std::string battle;
 		PlrHeader header;
-		std::vector<TrackRec> yaw, overhead, seed, status;
+		std::vector<TrackRec> yaw, overhead, seed, status, itemSeen;
 		std::vector<TrackRec> units;     // TRACK_UNITS headers, data = offset into unitStates
 		std::vector<UnitState> unitStates;
 		size_t nextUnits = 0;
 		bool unitDesync = false;
-		size_t nextYaw = 0, nextOverhead = 0, nextSeed = 0, nextStatus = 0;
+		size_t nextYaw = 0, nextOverhead = 0, nextSeed = 0, nextStatus = 0, nextItemSeen = 0;
 		int endTick = 0;
 		DWORD endSeed = 0;
 		int speed = 1;
@@ -594,6 +599,7 @@ namespace replay
 		recorder.lastYaw = -1;
 		recorder.lastOverhead = 0;
 		recorder.lastTick = 0;
+		memset(itemSeenPending, 0, sizeof(itemSeenPending));
 		trace("Replay: recording %s (battle %s, seed %08X, %u regiments%s)", base.c_str(), h.battle, seed, h.regimentCount,
 			recorder.debug ? ", debug tracks" : "");
 		return true;
@@ -743,6 +749,7 @@ namespace replay
 		player.overhead.clear();
 		player.seed.clear();
 		player.status.clear();
+		player.itemSeen.clear();
 		player.units.clear();
 		player.unitStates.clear();
 		player.endTick = 0;
@@ -764,6 +771,9 @@ namespace replay
 					break;
 				case TRACK_STATUS:
 					player.status.push_back(r);
+					break;
+				case TRACK_ITEMSEEN:
+					player.itemSeen.push_back(r);
 					break;
 				case TRACK_UNITS:
 				{
@@ -793,7 +803,7 @@ namespace replay
 					break;
 			}
 		}
-		player.nextYaw = player.nextOverhead = player.nextSeed = player.nextStatus = player.nextUnits = 0;
+		player.nextYaw = player.nextOverhead = player.nextSeed = player.nextStatus = player.nextUnits = player.nextItemSeen = 0;
 	}
 
 	// The last record with tick <= t, records are in tick order
@@ -1166,6 +1176,62 @@ namespace replay
 		message(text);
 	}
 
+	// A thrown or dropped map item keeps its "landed" flag 2 until it is drawn: the draw callback
+	// MapItem_OnSpriteRect clears it. While the flag is set, a regiment walking to the item re-aims at it every
+	// tick (Unit_MoveToItemTick), so the battle depends on what the camera showed. The recording notes when the
+	// drawing cleared the flag, and the replay clears it at the same tick instead of when it draws the item.
+	const int mapItemSize = 0x24;
+	DATA(g_MapItems, BYTE*, 0x567E2C);
+	typedef void(__cdecl* MapItemOnSpriteRect_t)(int slot, int* rect);
+	MapItemOnSpriteRect_t MapItem_OnSpriteRect_orig = (MapItemOnSpriteRect_t)0x471250;
+	WORD* mapItemFlags(int slot)
+	{
+		if (!g_MapItems || slot < 0 || slot >= mapItemCount)
+			return nullptr;
+		return (WORD*)(g_MapItems + slot * mapItemSize);
+	}
+
+	void __cdecl mapItemOnSpriteRectHook(int slot, int* rect)
+	{
+		WORD* flags = mapItemFlags(slot);
+		WORD before = flags ? *flags : 0;
+		MapItem_OnSpriteRect_orig(slot, rect);
+		if (!flags || !(before & 2) || (*flags & 2))
+			return;
+		if (recorder.active)
+			itemSeenPending[slot] = true;
+		else if (player.session)
+			*flags |= 2; // the replay clears it at the recorded tick
+	}
+
+	// Called at the start of every tick, before the simulation runs
+	void itemSeenTick(int tick)
+	{
+		if (recorder.active)
+		{
+			for (int i = 0; i < mapItemCount; i++)
+			{
+				if (itemSeenPending[i])
+				{
+					addTrack(tick, TRACK_ITEMSEEN, (WORD)i, 0);
+					itemSeenPending[i] = false;
+				}
+			}
+		}
+		else if (player.session)
+		{
+			while (player.nextItemSeen < player.itemSeen.size() && player.itemSeen[player.nextItemSeen].tick < tick)
+				++player.nextItemSeen;
+			while (player.nextItemSeen < player.itemSeen.size() && player.itemSeen[player.nextItemSeen].tick == tick)
+			{
+				WORD* flags = mapItemFlags(player.itemSeen[player.nextItemSeen].value);
+				if (flags)
+					*flags &= ~2;
+				++player.nextItemSeen;
+			}
+		}
+	}
+
 	// Per-tick hooks in Battle_ProcessCommands
 
 	// The camera yaw is the only camera input of the simulation (Undead Chariot formation)
@@ -1173,6 +1239,8 @@ namespace replay
 	{
 		int yaw = Camera_GetYaw512();
 		int tick = g_NetCurrentTick;
+		if (tick != noTick)
+			itemSeenTick(tick);
 		if (recorder.active)
 		{
 			addTrack(tick, TRACK_SEED, 0, g_BattleRandSeed);
@@ -1393,6 +1461,7 @@ namespace replay
 			trace("Replay: Net_Init callback table does not match, history-full fix skipped");
 		runtime_loop::add(runtimeLoopWrapper);
 		darkomen::detour::hook(MindNet_SendGameCommand_orig, sendGameCommandHook, "MindNet_SendGameCommand");
+		darkomen::detour::hook(MapItem_OnSpriteRect_orig, mapItemOnSpriteRectHook, "MapItem_OnSpriteRect");
 		loaded = true;
 	}
 
