@@ -312,7 +312,7 @@ namespace modmenu {
 		{ "ActivePause", "ACTIVE PAUSE", "No pause key in battle", "P or Pause freezes the battle, orders can still be given" },
 		{ "WasdCamera", "WASD CAMERA CONTROLS", "Camera only with the mouse and arrow keys", "W/A/S/D pan and Q/E rotate, hero strength moves to R" },
 		{ "GameRecording", "GAME RECORDING", "Battles are not recorded", "Campaign battles are recorded for the REPLAY menu" },
-		{ "BookStats", "REGIMENT STATS IN BOOK", "The troop roster shows no regiment attributes", "The troop roster shows M WS BS S T W I A Ld under the regiment name" },
+		{ "EnhancedRoster", "ENHANCED UNIT ROSTER", "The roster as in the original game", "Improve the roster (Displays stats and sprite)" },
 	};
 
 	__int16 settingsLabelId(int row) { return (__int16)(10 + 3 * row); }

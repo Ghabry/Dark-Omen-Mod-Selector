@@ -68,7 +68,7 @@ namespace config {
 		{ "ActivePause", false, active_pause::Load, active_pause::Unload, false },
 		{ "WasdCamera", false, camera_wasd::Load, camera_wasd::Unload, false },
 		{ "GameRecording", false, game_recording::Load, game_recording::Unload, false },
-		{ "BookStats", false, book_stats::Load, book_stats::Unload, false },
+		{ "EnhancedRoster", false, book_stats::Load, book_stats::Unload, false },
 	};
 
 	bool getPatch(const char* key)

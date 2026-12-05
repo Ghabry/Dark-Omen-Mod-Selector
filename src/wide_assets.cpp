@@ -265,6 +265,17 @@ namespace wide_assets
 				// not the 640x480 one with borders, so the game's stays
 				if (lower == "mapbord.bmp")
 					return INVALID_HANDLE_VALUE;
+
+				// A picture only the mod has, e.g. the book picture of an x-slot unit. There is no wide version
+				// to composite onto, so the mod's own file is used.
+				if (getFileAttributes_orig(gamePath.c_str()) == INVALID_FILE_ATTRIBUTES)
+				{
+					HANDLE h = createFile_orig(legacyPath.c_str(), access, share, security, disposition, flags, templateFile);
+					if (h != INVALID_HANDLE_VALUE)
+						trace("Redirected to: %s (no wide version in the game)", legacyPath.c_str());
+					return h;
+				}
+
 				path = compositePath(gamePath, legacyPath, std::string(folder.tag) + "_" + name);
 				if (path.empty())
 					return INVALID_HANDLE_VALUE;
