@@ -122,6 +122,7 @@
     <ClCompile Include="src\whmtg.cpp" />
     <ClCompile Include="src\xslots.cpp" />
     <ClCompile Include="src\battle_text.cpp" />
+    <ClCompile Include="src\bmp_padding.cpp" />
     <ClCompile Include="src\book_head.cpp" />
     <ClCompile Include="src\crash_dump.cpp" />
     <ClCompile Include="src\fast_forward.cpp" />

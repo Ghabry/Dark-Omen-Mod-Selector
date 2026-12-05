@@ -171,6 +171,12 @@ namespace list_scroll
 	void Load();
 }
 
+namespace bmp_padding
+{
+	// Always on: BMP rows with padding are read correctly
+	void Load();
+}
+
 namespace spell_draw
 {
 	// Always on: a wizard's random spell draw can no longer loop forever at battle load
