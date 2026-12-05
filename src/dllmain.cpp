@@ -72,6 +72,10 @@ BOOL APIENTRY DllMain( HMODULE,
 	{
 		SetProcessDPIAware();
 		applyHooks();
+
+		// Load dofix by ourselfs (for support of Mod Pack exe files)
+		if (!GetModuleHandleA("dofix.dll") && LoadLibraryA("dofix.dll"))
+			darkomen::detour::trace("dofix.dll loaded by darkpatch");
 	}
 
     return TRUE;
