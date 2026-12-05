@@ -252,6 +252,19 @@ namespace skirmish
 
 	// The single-player write-back looks up every regiment in the player's roster, whatever its side.
 	// During a skirmish the computer side goes to the kept computer army instead.
+	// In single player the game shows only the standard unit names in battle, never the names given in the
+	// army book. A skirmish army comes from the multiplayer army editor, so its own regiments keep their names.
+	// Enemy regiments are passed without a name and still get the standard one.
+	typedef char* (__cdecl* GetNameInternal_t)(char* customName, short nameId);
+	GetNameInternal_t getNameByIdInternal_orig = (GetNameInternal_t)0x4286C0;
+
+	char* __cdecl getNameByIdInternalHook(char* customName, short nameId)
+	{
+		if (active && customName && customName[0])
+			return customName;
+		return getNameByIdInternal_orig(customName, nameId);
+	}
+
 	int __cdecl regimentsHook(BYTE** regs, int side)
 	{
 		if (active && enemyRegs && side == sideEnemy)
@@ -448,6 +461,7 @@ namespace skirmish
 		{
 			trace("Skirmish: unexpected code in the multiplayer menu, no debriefing");
 		}
+		darkomen::detour::hook(getNameByIdInternal_orig, getNameByIdInternalHook, "getNameById_internal");
 		hooked = runtime_loop::add(runtimeLoopWrapper);
 	}
 
