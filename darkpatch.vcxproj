@@ -124,6 +124,7 @@
     <ClCompile Include="src\battle_text.cpp" />
     <ClCompile Include="src\crash_dump.cpp" />
     <ClCompile Include="src\fast_forward.cpp" />
+    <ClCompile Include="src\list_scroll.cpp" />
     <ClCompile Include="src\mouse_wheel.cpp" />
     <ClCompile Include="src\mp_sync.cpp" />
     <ClCompile Include="src\wide_assets.cpp" />

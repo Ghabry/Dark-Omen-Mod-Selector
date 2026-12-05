@@ -145,6 +145,12 @@ namespace mouse_wheel
 	void onWheel(int delta);
 }
 
+namespace list_scroll
+{
+	// Always on: holding a list's scroll arrow keeps scrolling
+	void Load();
+}
+
 namespace spell_draw
 {
 	// Always on: a wizard's random spell draw can no longer loop forever at battle load

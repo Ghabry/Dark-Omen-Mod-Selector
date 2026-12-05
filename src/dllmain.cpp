@@ -57,6 +57,7 @@ void applyHooks()
 	replay::Load();
 	skirmish::Load();
 	mp_sync::Load(); // after replay::Load, it chains to the replay hooks
+	list_scroll::Load();
 	spell_draw::Load();
 	config::applyPatches(); // optional patches from darkpatch.ini
 
