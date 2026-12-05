@@ -45,7 +45,19 @@ namespace skirmish
 	DATA(g_ObjectiveA_done, int, 0x4E5F14); // g_BtbObjectives[1].done: enemy routed or destroyed
 	DATA(g_ObjectiveZ_done, int, 0x4E6298); // g_BtbObjectives[26].done: player side gone
 
+	// Multiplayer menu and the armies it keeps after a battle
+	DATA(g_MPMenuStartPage, int, 0x526D80);
+	DATA(g_MPMyPlayerIndex, int, 0x526DA4);
+	DATA(g_MPMenuResult, int, 0x54E748);
+	DATA(g_MPBookFromBattle, int, 0x4BF1E8);
+	DATA(g_MPArmyRegs_side00, BYTE*, 0x4D68DC);
+	DATA(g_MPArmyRegs_side80, BYTE*, 0x4D68E0);
+	DATA(g_MPArmyRegCount_side00, int, 0x526E50);
+	DATA(g_MPArmyRegCount_side80, int, 0x526E4C);
+
 	BYTE* const g_CampaignArmyHeader = (BYTE*)0x5021D0;
+	BYTE* const g_MPArmyHeader_side00 = (BYTE*)0x527020;
+	BYTE* const g_MPArmyHeader_side80 = (BYTE*)0x526F60;
 
 	const DWORD armHeaderSize = 0xC0;
 	const DWORD armRegimentSize = 0xBC;
@@ -57,6 +69,10 @@ namespace skirmish
 	const BYTE sideNeutral = 0x40;
 	const int statePostBattle = 0x11;
 	const int stateOptions = 0xD;
+	const int stateTitle = 6;
+	const int stateMPMenu = 10;
+	const int pageMPDebrief = 0xB;
+	const WORD statusTookPart = 0x02;   // set by the write-back for every regiment that was on the field
 
 	// BTB deploy node, 0x18 bytes
 	const int nodeSize = 0x18;
@@ -69,7 +85,6 @@ namespace skirmish
 	FUNC(Battle_SpawnArmyFromBtbHeader, 0x4517D0, void, __cdecl, (int replaceEnemy, int headerString));
 	FUNC(Unit_AssignWizardSpells, 0x470D30, void, __cdecl, (void* unit));
 	FUNC(Battle_RemoveUnitsOfSide, 0x451850, void, __cdecl, (BYTE side));
-	FUNC(Battle_LoadAndSpawnArm, 0x4519D0, unsigned int, __cdecl, (const char* path, BYTE side, int firstUid, int keep));
 	FUNC(realReadArmFile, 0x451670, BYTE*, __cdecl, (const char* path, BYTE** regs));
 	FUNC(freeMemory, 0x471490, void, __cdecl, (void* block));
 	FUNC(Music_FadeOut, 0x41C670, void, __cdecl, ());
@@ -77,12 +92,21 @@ namespace skirmish
 	FUNC(Scene3D_CloseIfOpen, 0x422C10, int, __cdecl, ());
 	FUNC(Net_CloseSession, 0x4236A0, void, __cdecl, ());
 	FUNC(clearinput, 0x4820B0, void, __cdecl, ());
+	FUNC(Army_SpawnRegiments, 0x4518C0, unsigned int, __cdecl, (BYTE* header, BYTE* regs, BYTE side, int firstUid, int keep));
+	FUNC(Army_GetRegiments, 0x4283D0, int, __cdecl, (BYTE** regs, int side));
+	FUNC(MP_FreeKeptBattleArmies, 0x4284A0, void, __cdecl, ());
+	FUNC(multiplayerScene, 0x4029D0, void, __cdecl, (int page));
 
 	// Call sites in the battle start
 	const DWORD sceneCall = 0x42959A;   // runtimeLoop state 0xe: Scene3D_OpenOnce("<B>\<B>", 0)
 	const DWORD ctlCall = 0x450EB2;     // BTB_LoadBattle: parseCTL(ctl, BTB header string 2)
 	const DWORD enemyCall = 0x450FCA;   // BTB_LoadBattle: Battle_SpawnArmyFromBtbHeader(1, 0)
 	const DWORD spellsCall = 0x451B61;  // Unit_PlaceAtDeployNode: Unit_AssignWizardSpells(unit)
+
+	// Call sites of the debriefing
+	const DWORD regimentsCall = 0x452341;   // Army_FindRegimentById: Army_GetRegiments(&regs, side), only used by the write-back
+	const DWORD bookExitEditorCall = 0x405BB9; // MPMenu_Tick page 2, book closed: multiplayerScene(1)
+	const DWORD bookExitBattleCall = 0x405BCB; // MPMenu_Tick page 2, book closed after a battle: multiplayerScene(7)
 
 	struct SavedCampaign
 	{
@@ -104,6 +128,11 @@ namespace skirmish
 	bool replaying = false;      // active for a replay: the replay restores the campaign and ends the battle
 	bool spawningEnemy = false;
 	bool hooked = false;
+	bool debriefHooked = false;
+	bool debriefing = false;     // from the end of the battle until the army book is closed
+	BYTE enemyHeader[armHeaderSize];
+	BYTE* enemyRegs = nullptr;   // computer army as spawned, kept for the write-back and the debriefing
+	int enemyCount = 0;
 	Result result = RESULT_NONE;
 	char battleName[64];
 	char scenePath[MAX_PATH];
@@ -172,6 +201,14 @@ namespace skirmish
 		}
 	}
 
+	void freeEnemy()
+	{
+		if (enemyRegs)
+			freeMemory(enemyRegs);
+		enemyRegs = nullptr;
+		enemyCount = 0;
+	}
+
 	void __cdecl enemyHook(int replaceEnemy, int headerString)
 	{
 		if (!active)
@@ -185,10 +222,57 @@ namespace skirmish
 			Battle_RemoveUnitsOfSide(sideNeutral);
 		}
 		prepareEnemyNodes();
+		freeEnemy();
+		// As Battle_LoadAndSpawnArm, but the regiment block is kept like a multiplayer battle keeps it,
+		// so the write-back has somewhere to go and the debriefing can list the computer army.
+		BYTE* regs = nullptr;
+		BYTE* header = realReadArmFile(enemyPath, &regs);
+		if (!header || !regs)
+		{
+			trace("Skirmish: cannot read the computer army %s", enemyPath);
+			if (regs)
+				freeMemory(regs);
+			return;
+		}
+		memcpy(enemyHeader, header, armHeaderSize);
+		enemyCount = (int)*(DWORD*)(enemyHeader + 4);
+		// Bit 0x02 marks the regiments that fought, the write-back sets it again.
+		// The spawn does not read it.
+		for (int i = 0; i < enemyCount; ++i)
+		{
+			BYTE* reg = regs + i * armRegimentSize;
+			*(WORD*)reg = (WORD)(*(WORD*)reg & ~statusTookPart);
+		}
+		enemyRegs = regs;
 		spawningEnemy = true;
-		Battle_LoadAndSpawnArm(enemyPath, sideEnemy, firstEnemyId, replaceEnemy);
+		Army_SpawnRegiments(enemyHeader, regs, sideEnemy, firstEnemyId, replaceEnemy);
 		spawningEnemy = false;
 		trace("Skirmish: computer army %s spawned", enemyPath);
+	}
+
+	// The single-player write-back looks up every regiment in the player's roster, whatever its side.
+	// During a skirmish the computer side goes to the kept computer army instead.
+	int __cdecl regimentsHook(BYTE** regs, int side)
+	{
+		if (active && enemyRegs && side == sideEnemy)
+		{
+			*regs = enemyRegs;
+			return enemyCount;
+		}
+		return Army_GetRegiments(regs, side);
+	}
+
+	// Closing the army book after a skirmish leaves the multiplayer menu instead of opening the session
+	// list, which would start a network search. runtimeLoopWrapper then returns to the Mod Selector.
+	void __cdecl bookExitHook(int page)
+	{
+		if (!debriefing)
+		{
+			multiplayerScene(page);
+			return;
+		}
+		trace("Skirmish: army book closed, back to the Mod Selector");
+		g_MPMenuResult = 1;
 	}
 
 	// Single-player enemies get no random spells, only the player's wizards and multiplayer wizards do.
@@ -237,6 +321,55 @@ namespace skirmish
 		playerRegs = nullptr;
 	}
 
+	void showSkirmishScreen()
+	{
+		darkomen::modmenu::showModMenu = true;
+		darkomen::modmenu::modMenuScreen = darkomen::modmenu::SCREEN_SKIRMISH;
+		darkomen::modmenu::modMenuState = 0;
+		g_RuntimeLoopState = stateOptions;
+	}
+
+	// Hands both armies to the multiplayer menu as a multiplayer battle leaves them (MP_KeepBattleArm),
+	// with the player as player 0. The menu then runs its own after-battle page: the debriefing, which
+	// credits gold and experience, then the army book with SAVE ARMY, the regiment catalogue and the
+	// item shop. Nothing in it uses the network until the book is closed, see bookExitHook.
+	void startDebrief()
+	{
+		// Frees the armies of an earlier multiplayer battle. It also clears g_CampaignArmyRegs,
+		// which restoreCampaign sets again.
+		MP_FreeKeptBattleArmies();
+		memcpy(g_MPArmyHeader_side00, g_CampaignArmyHeader, armHeaderSize);
+		g_MPArmyRegs_side00 = playerRegs;
+		g_MPArmyRegCount_side00 = (int)*(DWORD*)(g_CampaignArmyHeader + 4);
+		memcpy(g_MPArmyHeader_side80, enemyHeader, armHeaderSize);
+		g_MPArmyRegs_side80 = enemyRegs;
+		g_MPArmyRegCount_side80 = enemyCount;
+		// The multiplayer menu owns both blocks now
+		playerRegs = nullptr;
+		enemyRegs = nullptr;
+		enemyCount = 0;
+
+		g_MPMyPlayerIndex = 0;
+		g_MPMenuStartPage = pageMPDebrief;
+		g_RuntimeLoopState = stateMPMenu;
+		debriefing = true;
+		trace("Skirmish: debriefing");
+	}
+
+	// The army book was closed and the multiplayer menu has shut down (it returned to the title menu
+	// state). The edited army is only kept if the player saved it in the book.
+	void endDebrief()
+	{
+		debriefing = false;
+		MP_FreeKeptBattleArmies();
+		g_MPBookFromBattle = 0;
+		restoreCampaign();
+		g_MenuMusicStarted = 0;
+		Input_ClearKeys();
+		clearinput();
+		showSkirmishScreen();
+	}
+
 	// Replaces runtimeLoop state 0x11. The single-player version credits gold and experience to the
 	// roster, runs the game-over test and continues the campaign script.
 	void finish()
@@ -249,11 +382,17 @@ namespace skirmish
 			result = RESULT_ENDED;
 		trace("Skirmish: battle over, result %d", (int)result);
 
+		// A battle left with Quit has no write-back, so there is nothing to debrief, as in multiplayer.
+		bool debrief = debriefHooked && !g_SceneQuit && playerRegs && enemyRegs;
+
 		Music_FadeOut();
 		Sound_StopAllVoices();
 		Scene3D_CloseIfOpen();
 		if (g_NetLog_logsingle)
 			Net_CloseSession();
+		if (debrief)
+			startDebrief();
+		freeEnemy();
 		restoreCampaign();
 		active = false;
 		g_SceneQuit = 0;
@@ -262,10 +401,8 @@ namespace skirmish
 		clearinput();
 		g_MenuMusicStarted = 0;
 
-		darkomen::modmenu::showModMenu = true;
-		darkomen::modmenu::modMenuScreen = darkomen::modmenu::SCREEN_SKIRMISH;
-		darkomen::modmenu::modMenuState = 0;
-		g_RuntimeLoopState = stateOptions;
+		if (!debrief)
+			showSkirmishScreen();
 	}
 
 	int runtimeLoopWrapper(runtime_loop::Next next)
@@ -273,6 +410,13 @@ namespace skirmish
 		if (active && !replaying && g_RuntimeLoopState == statePostBattle)
 		{
 			finish();
+			return 1;
+		}
+		if (debriefing && g_RuntimeLoopState != stateMPMenu)
+		{
+			if (g_RuntimeLoopState != stateTitle)
+				trace("Skirmish: debriefing left to runtimeLoop state %d", g_RuntimeLoopState);
+			endDebrief();
 			return 1;
 		}
 		return next();
@@ -292,6 +436,18 @@ namespace skirmish
 		patchCall(ctlCall, (void*)ctlHook, (DWORD)parseCTL);
 		patchCall(enemyCall, (void*)enemyHook, (DWORD)Battle_SpawnArmyFromBtbHeader);
 		patchCall(spellsCall, (void*)spellsHook, (DWORD)Unit_AssignWizardSpells);
+		if (callTargets(regimentsCall, (DWORD)Army_GetRegiments) && callTargets(bookExitEditorCall, (DWORD)multiplayerScene)
+			&& callTargets(bookExitBattleCall, (DWORD)multiplayerScene))
+		{
+			patchCall(regimentsCall, (void*)regimentsHook, (DWORD)Army_GetRegiments);
+			patchCall(bookExitEditorCall, (void*)bookExitHook, (DWORD)multiplayerScene);
+			patchCall(bookExitBattleCall, (void*)bookExitHook, (DWORD)multiplayerScene);
+			debriefHooked = true;
+		}
+		else
+		{
+			trace("Skirmish: unexpected code in the multiplayer menu, no debriefing");
+		}
 		hooked = runtime_loop::add(runtimeLoopWrapper);
 	}
 
@@ -566,6 +722,7 @@ namespace skirmish
 		if (!replaying)
 			return;
 		DeleteFileA(enemyPath);
+		freeEnemy();
 		active = false;
 		replaying = false;
 	}
