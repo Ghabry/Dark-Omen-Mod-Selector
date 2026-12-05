@@ -1,6 +1,4 @@
-// repoint [armytmp] to a folder in the game directory
-// somewhere that doesn't require admin rights to write to...
-// folder is created if missing
+// CTL script extensions for mods and the deployment limit.
 
 #include "header.h"
 #include "stdint.h"
@@ -50,11 +48,17 @@ namespace ctl
 		return Battle_ResetState_orig();
 	}
 
-	int16_t f1_opcode_handler(CTLEngineStruct* engine) {
-		int16_t opcode = (*g_CTL_curFunc)[*g_CTL_ip + 1];
+	// Script extensions use op 0x91, an empty handler that no shipped script uses.
+	const int extensionOp = 0x91;
+	ctlFunc_t extensionOp_orig = nullptr;
+
+	int16_t extensionOpHandler(CTLEngineStruct* engine)
+	{
+		int16_t subop = (*g_CTL_curFunc)[*g_CTL_ip + 1];
 		int16_t arg = (*g_CTL_curFunc)[*g_CTL_ip + 2];
 
-		switch (opcode)	{
+		switch (subop)
+		{
 		case 0: // set_deployment_limit
 			SetDeploymentLimit(arg);
 			break;
@@ -63,24 +67,21 @@ namespace ctl
 		return *g_CTL_ip + 3;
 	}
 
-	int16_t f2_opcode_handler(CTLEngineStruct* engine) {
-		// To be decided
-		return *g_CTL_ip + 1;
-	}
-
 	void Load()	{
 		CTL_OpcodeTable = (ctlFunc_t*)0x004E7250;
 		g_CTL_ip = (int16_t*)0x00504844;
 		g_CTL_curFunc = (int32_t**)0x000504824;
 
-		CTL_OpcodeTable[241] = f1_opcode_handler;
-		CTL_OpcodeTable[242] = f2_opcode_handler;
+		if (!extensionOp_orig)
+			extensionOp_orig = CTL_OpcodeTable[extensionOp];
+		CTL_OpcodeTable[extensionOp] = extensionOpHandler;
 
 		darkomen::detour::hook(Battle_ResetState_orig, Battle_ResetStateHook, "Battle_ResetState");
 	}
 
 	void Unload() {
-		
+		if (extensionOp_orig)
+			CTL_OpcodeTable[extensionOp] = extensionOp_orig;
 	}
 }
 
