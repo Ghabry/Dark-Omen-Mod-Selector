@@ -16,4 +16,9 @@ namespace battle_text
 
 	// Shows a short message below the pause text for two seconds, e.g. the battle speed
 	void flash(const char* text);
+
+	// Shows a message below the flash text for some seconds, e.g. a warning for modders. Up to 3 notices are
+	// shown at once, the newest at the bottom; a 4th replaces the oldest. A '\n' in the text starts a new
+	// centred line. The first call installs the hook.
+	void notice(const char* text, DWORD ms = 15000);
 }

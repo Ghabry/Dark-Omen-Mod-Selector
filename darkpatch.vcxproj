@@ -129,6 +129,7 @@
     <ClCompile Include="src\list_scroll.cpp" />
     <ClCompile Include="src\mouse_wheel.cpp" />
     <ClCompile Include="src\mp_sync.cpp" />
+    <ClCompile Include="src\sprite_frames.cpp" />
     <ClCompile Include="src\wide_assets.cpp" />
   </ItemGroup>
   <ItemGroup>

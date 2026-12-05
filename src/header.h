@@ -183,6 +183,12 @@ namespace spell_draw
 	void Load();
 }
 
+namespace sprite_frames
+{
+	// Always on: a sprite frame past the end of its .spr is reported in trace.txt and drawn as frame 0
+	void Load();
+}
+
 namespace crash_dump
 {
 	// Installs the crash handler. Safe to call repeatedly, it reinstalls itself if another module replaced it.

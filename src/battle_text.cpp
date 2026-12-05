@@ -25,6 +25,13 @@ namespace battle_text
 	char flashText[64];
 	DWORD flashUntil = 0;
 
+	const int maxNotices = 3;
+	const int noticeLength = 96;
+	const int noticeY = flashY + 20;
+	char noticeText[maxNotices][noticeLength];
+	DWORD noticeUntil[maxNotices];
+	int nextNotice = 0;
+
 	void drawCentered(const char* text, int y)
 	{
 		if (!*g_ScreenBitmap || !*g_FontChat)
@@ -45,6 +52,52 @@ namespace battle_text
 		flashUntil = GetTickCount() + flashMs;
 	}
 
+	void notice(const char* text, DWORD ms)
+	{
+		if (!hooked && !addDrawer(nullptr))
+			return;
+		strncpy(noticeText[nextNotice], text, noticeLength - 1);
+		noticeText[nextNotice][noticeLength - 1] = '\0';
+		noticeUntil[nextNotice] = GetTickCount() + ms;
+		nextNotice = (nextNotice + 1) % maxNotices;
+	}
+
+	// Oldest notice first, so a new one appears at the bottom.
+	void drawNotices()
+	{
+		if (!*g_FontChat)
+			return;
+		DWORD now = GetTickCount();
+		int y = noticeY;
+		int lineHeight = getFontHeight_orig((void*)*g_FontChat);
+		for (int k = 0; k < maxNotices; k++)
+		{
+			int i = (nextNotice + k) % maxNotices;
+			if (noticeUntil[i] == 0)
+				continue;
+			if ((int)(noticeUntil[i] - now) > 0)
+			{
+				// Each part between line breaks is centred on its own line.
+				const char* line = noticeText[i];
+				while (*line)
+				{
+					const char* end = strchr(line, '\n');
+					int length = end ? (int)(end - line) : (int)strlen(line);
+					char part[noticeLength];
+					memcpy(part, line, length);
+					part[length] = '\0';
+					drawCentered(part, y);
+					y += lineHeight;
+					line += end ? length + 1 : length;
+				}
+			}
+			else
+			{
+				noticeUntil[i] = 0;
+			}
+		}
+	}
+
 	void drawFrame()
 	{
 		for (int i = 0; i < drawerCount; i++)
@@ -56,6 +109,7 @@ namespace battle_text
 			else
 				flashUntil = 0;
 		}
+		drawNotices();
 	}
 
 	bool addDrawer(Drawer drawer)

@@ -40,6 +40,7 @@ set(DARKPATCH_SOURCES
 	src/camera_wasd.cpp
 	src/skirmish.cpp
 	src/spell_draw.cpp
+	src/sprite_frames.cpp
 	src/replay.cpp
 	src/runtime_loop.cpp
 	src/string_table.cpp

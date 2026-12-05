@@ -60,6 +60,7 @@ void applyHooks()
 	list_scroll::Load();
 	bmp_padding::Load();
 	spell_draw::Load();
+	sprite_frames::Load();
 	config::applyPatches(); // optional patches from darkpatch.ini
 
 	//VirtualProtect((void*)0x00401000, 0x000BC000, oldProt, &oldProt);
