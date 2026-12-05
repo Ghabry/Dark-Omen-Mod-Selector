@@ -311,7 +311,7 @@ namespace modmenu {
 		{ "DeploymentLimit", "INCREASE DEPLOYMENT LIMIT", "Up to 10 regiments on the battlefield", "Up to 20 regiments on the battlefield" },
 		{ "ActivePause", "ACTIVE PAUSE", "No pause key in battle", "P or Pause freezes the battle, orders can still be given" },
 		{ "WasdCamera", "WASD CAMERA CONTROLS", "Camera only with the mouse and arrow keys", "W/A/S/D pan and Q/E rotate, hero strength moves to R" },
-		{ "GameRecording", "GAME RECORDING", "Battles are not recorded", "Campaign battles are recorded for the REPLAY menu" },
+		{ "GameRecording", "GAME RECORDING", "Battles are not recorded", "Battles are recorded for REPLAY. In a replay: F8 faster, F7 slower, F9 stop" },
 		{ "EnhancedRoster", "ENHANCED UNIT ROSTER", "The roster as in the original game", "Improve the roster (Displays stats and sprite)" },
 	};
 

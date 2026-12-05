@@ -15,7 +15,7 @@
 // is copied out of the .plr into the temp folder. The tracks
 // are fed back, local commands are dropped, the RNG state is compared every tick and, when recorded, the
 // regiment states every 5 ticks (desync check, naming the first regiment and field that differ).
-// When the battle ends the REPLAY screen opens again. F8 cycles the replay speed, F9 stops the replay.
+// When the battle ends the REPLAY screen opens again. F8 and F7 change the replay speed, F9 stops the replay.
 
 #include "header.h"
 #include "replay.h"
@@ -72,13 +72,13 @@ namespace replay
 	DWORD* const g_WHMTG_vars = (DWORD*)0x537FF0;
 
 	const int dikFastForward = 0x42; // F8 is not used by the battle input, the HUD keys or the cheats
+	const int dikSlowDown = 0x41;    // F7, also unused by the game
 	const int dikAbort = 0x43;       // F9, also unused by the game
 	const int maxSpeed = 16;
 	const DWORD armHeaderSize = 0xC0;
 	const DWORD armRegimentSize = 0xBC;
 	const int whmtgVarCount = 24;
 	const int noTick = (int)0x80000001;  // never a client tick, they start at -1
-	const int colorSystem = 0x4BF394;    // the second argument the game passes to Net_ShowMessage
 	const int msPerTick = 66;            // MindNet_Client_RunTicks steps one tick per 66 ms
 	const int unitStateInterval = 5;     // ticks between two regiment state records, one server frame
 	const DWORD battleUnitSize = 0x628;
@@ -99,7 +99,6 @@ namespace replay
 	FUNC(Net_CloseSession, 0x4236A0, void, __cdecl, ());
 	FUNC(MindRand_GetSeeds, 0x4A0E20, void, __cdecl, (DWORD* a, DWORD* b));
 	FUNC(MindRand_SetSeeds, 0x4A0E05, void, __cdecl, (DWORD a, DWORD b));
-	FUNC(Net_ShowMessage, 0x423020, void, __cdecl, (int player, int color, const char* text));
 	FUNC(Battle_FreeAll, 0x471A50, void, __cdecl, ());
 	FUNC(MP_FreeKeptBattleArmies, 0x4284A0, void, __cdecl, ());
 	FUNC(HUD_SetSelectedUnit, 0x45B600, void, __cdecl, (void* unit));
@@ -281,6 +280,7 @@ namespace replay
 		int speed = 1;
 		DWORD prevMs = 0;
 		bool keyWasDown = false;
+		bool slowKeyWasDown = false;
 		bool abortKeyWasDown = false;
 		bool battleFrozen = false; // a recorded pause or overhead map freezes the battle
 	};
@@ -371,8 +371,7 @@ namespace replay
 	void message(const char* text)
 	{
 		trace("Replay: %s", text);
-		if (g_NetBattleRunning)
-			Net_ShowMessage(1, colorSystem, text);
+		battle_text::flash(text);
 	}
 
 	// Recording
@@ -994,7 +993,8 @@ namespace replay
 		player.session = true;
 		player.speed = 1;
 		player.prevMs = 0;
-		player.keyWasDown = true; // F8 or F9 still held from the menu does not count
+		player.keyWasDown = true; // F7, F8 or F9 still held from the menu does not count
+		player.slowKeyWasDown = true;
 		player.abortKeyWasDown = true;
 		player.battleFrozen = false;
 
@@ -1073,7 +1073,7 @@ namespace replay
 		g_RuntimeLoopState = 0xD; // options state, shows the Mod Selector
 	}
 
-	// Fast forward: F8 cycles x1, x2, x4, x8, x16. The server reads the .plg g_MindServerSpeed times faster
+	// Fast forward: F8 doubles the speed up to x16, F7 halves it down to x1. The server reads the .plg g_MindServerSpeed times faster
 	// (the Mind library's own speed factor), and the time of the last client step is moved back by
 	// (speed - 1) times the real frame time, so MindNet_Client_RunTicks runs about speed times as many ticks
 	// per frame. Every tick still runs once and in order with its recorded frame, so the tracks and the
@@ -1089,15 +1089,22 @@ namespace replay
 
 	void fastForwardStep()
 	{
-		bool down = g_KeyState[dikFastForward] != 0;
-		if (down && !player.keyWasDown)
+		bool faster = g_KeyState[dikFastForward] != 0;
+		bool slower = g_KeyState[dikSlowDown] != 0;
+		int speed = player.speed;
+		if (faster && !player.keyWasDown && speed < maxSpeed)
+			speed *= 2;
+		if (slower && !player.slowKeyWasDown && speed > 1)
+			speed /= 2;
+		player.keyWasDown = faster;
+		player.slowKeyWasDown = slower;
+		if (speed != player.speed)
 		{
-			player.speed = player.speed >= maxSpeed ? 1 : player.speed * 2;
+			player.speed = speed;
 			char text[48];
-			snprintf(text, sizeof(text), "REPLAY SPEED X%d (F8)", player.speed);
+			snprintf(text, sizeof(text), "REPLAY SPEED X%d (F7/F8)", player.speed);
 			message(text);
 		}
-		player.keyWasDown = down;
 		g_MindServerSpeed = player.speed;
 
 		DWORD now = GetTickCount();
