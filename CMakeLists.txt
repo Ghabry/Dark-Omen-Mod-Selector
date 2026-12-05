@@ -30,6 +30,7 @@ set(DARKPATCH_SOURCES
 	src/portrait_bk.cpp
 	src/skip_intro.cpp
 	src/active_pause.cpp
+	src/battle_text.cpp
 	src/book_stats.cpp
 	src/camera_wasd.cpp
 	src/skirmish.cpp

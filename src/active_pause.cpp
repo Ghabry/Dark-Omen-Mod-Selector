@@ -5,6 +5,7 @@
 #include "header.h"
 #include "detour.h"
 #include "functions.h"
+#include "battle_text.h"
 
 namespace active_pause
 {
@@ -14,24 +15,17 @@ namespace active_pause
 	const DWORD tickCalls[] = { 0x455959, 0x45597C, 0x4559B3 };
 	const int tickCallCount = sizeof(tickCalls) / sizeof(tickCalls[0]);
 
-	// Render_Frame continues here after drawing the HUD and the chat, the text is drawn on top of both
-	const DWORD drawSite = 0x40254E;
-	const BYTE drawSiteCode[8] = { 0x33, 0xC0, 0x8B, 0x0D, 0x88, 0x6D, 0x52, 0x00 };
-
 	const int statusCombat = 2;
 	BYTE* const g_KeyState = (BYTE*)0x568BD0; // one byte per DirectInput scancode
 	const int dikP = 0x19;
 	const int dikPause = 0xC5;
 	int* const g_NetOffline = (int*)0x4D5E50; // 1 = single player without network or replay log
-	int* const g_ScreenBitmap = (int*)0x568AE8;
-	int* const g_FontChat = (int*)0x526D9C;
-
-	auto Font_DrawText = reinterpret_cast<void (*)(void* font, void* palette, int unk, void* bitmap, int x, int y, const char* text)>(0x481080);
 	using BattleTick_t = int (*)(int status, int arg);
 
 	const char pauseText[] = "PAUSE";
 
 	bool loaded = false;
+	bool drawerAdded = false;
 	bool paused = false;
 	bool inCombat = false;
 	bool keyWasDown = false;
@@ -61,6 +55,8 @@ namespace active_pause
 	// Called every frame, so short key presses are not missed between battle ticks
 	void drawPause()
 	{
+		if (!loaded)
+			return;
 		bool keyDown = g_KeyState[dikP] != 0 || g_KeyState[dikPause] != 0;
 		if (keyDown && !keyWasDown && inCombat)
 		{
@@ -70,11 +66,8 @@ namespace active_pause
 		}
 		keyWasDown = keyDown;
 
-		if (!paused || !*g_ScreenBitmap || !*g_FontChat)
-			return;
-		void* font = (void*)*g_FontChat;
-		int w = getTextWidth_orig(font, pauseText);
-		Font_DrawText(font, nullptr, 0, (void*)*g_ScreenBitmap, 320 - w / 2, 40, pauseText);
+		if (paused)
+			battle_text::drawCentered(pauseText, battle_text::pauseY);
 	}
 
 	void Load()
@@ -89,14 +82,15 @@ namespace active_pause
 				return;
 			}
 		}
-		if (memcmp((void*)drawSite, drawSiteCode, sizeof(drawSiteCode)) != 0)
+		if (!drawerAdded)
+			drawerAdded = battle_text::addDrawer(drawPause);
+		if (!drawerAdded)
 		{
-			darkomen::detour::trace("Active pause: unexpected code at %08X, not loaded", drawSite);
+			darkomen::detour::trace("Active pause: no key polling without the battle text hook, not loaded");
 			return;
 		}
 		for (DWORD call : tickCalls)
 			writeCallTarget(call, (DWORD)battleTickHook);
-		darkomen::detour::hookMid(drawSite, sizeof(drawSiteCode), drawPause);
 		paused = false;
 		loaded = true;
 	}
@@ -107,12 +101,6 @@ namespace active_pause
 			return;
 		for (DWORD call : tickCalls)
 			writeCallTarget(call, battleTick);
-		// put the original instructions back, the stub is left unused
-		DWORD oldProt;
-		VirtualProtect((void*)drawSite, sizeof(drawSiteCode), PAGE_EXECUTE_READWRITE, &oldProt);
-		memcpy((void*)drawSite, drawSiteCode, sizeof(drawSiteCode));
-		VirtualProtect((void*)drawSite, sizeof(drawSiteCode), oldProt, &oldProt);
-		FlushInstructionCache(GetCurrentProcess(), (void*)drawSite, sizeof(drawSiteCode));
 		paused = false;
 		loaded = false;
 	}

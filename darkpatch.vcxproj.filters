@@ -60,6 +60,9 @@
     <ClCompile Include="src\xslots.cpp">
       <Filter>Quelldateien</Filter>
     </ClCompile>
+    <ClCompile Include="src\battle_text.cpp">
+      <Filter>Quelldateien</Filter>
+    </ClCompile>
     <ClCompile Include="src\crash_dump.cpp">
       <Filter>Quelldateien</Filter>
     </ClCompile>
@@ -117,6 +120,9 @@
       <Filter>Headerdateien</Filter>
     </ClInclude>
     <ClInclude Include="src\replay.h">
+      <Filter>Headerdateien</Filter>
+    </ClInclude>
+    <ClInclude Include="src\battle_text.h">
       <Filter>Headerdateien</Filter>
     </ClInclude>
     <ClInclude Include="src\wide_assets.h">

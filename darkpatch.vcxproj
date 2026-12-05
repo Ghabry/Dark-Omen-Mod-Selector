@@ -120,6 +120,7 @@
     <ClCompile Include="src\util.cpp" />
     <ClCompile Include="src\whmtg.cpp" />
     <ClCompile Include="src\xslots.cpp" />
+    <ClCompile Include="src\battle_text.cpp" />
     <ClCompile Include="src\crash_dump.cpp" />
     <ClCompile Include="src\mp_sync.cpp" />
     <ClCompile Include="src\wide_assets.cpp" />
@@ -136,6 +137,7 @@
     <ClInclude Include="src\runtime_loop.h" />
     <ClInclude Include="src\skirmish_ctl.h" />
     <ClInclude Include="src\util.h" />
+    <ClInclude Include="src\battle_text.h" />
     <ClInclude Include="src\wide_assets.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
